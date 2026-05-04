@@ -1,0 +1,437 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { supabase } from "@/lib/supabase-client";
+
+type MovementType = "entree" | "sortie";
+
+type MovementProduct = {
+  id: string;
+  designation: string;
+  quantite: number;
+  seuil_alerte: number | null;
+};
+
+type ToastState = {
+  tone: "success" | "warning" | "error";
+  message: string;
+} | null;
+
+const motifs = [
+  "TP Parasitologie L2",
+  "TP Parasitologie L3",
+  "Recherche",
+  "Vérification",
+  "Commande reçue",
+  "Autre",
+];
+
+interface StockMovementFormProps {
+  product: MovementProduct;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  defaultType?: MovementType;
+  onSuccess?: () => void;
+}
+
+export function StockMovementForm({
+  product,
+  open,
+  onOpenChange,
+  defaultType = "sortie",
+  onSuccess,
+}: StockMovementFormProps) {
+  const router = useRouter();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [movementType, setMovementType] = useState<MovementType>(defaultType);
+  const [quantity, setQuantity] = useState("1");
+  const [motif, setMotif] = useState(motifs[0]);
+  const [notes, setNotes] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    setMovementType(defaultType);
+    setQuantity("1");
+    setMotif(motifs[0]);
+    setNotes("");
+    setConfirmed(false);
+    setError(null);
+
+    const firstField = dialogRef.current?.querySelector<HTMLElement>(
+      "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])",
+    );
+    firstField?.focus();
+  }, [defaultType, open]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onOpenChange(false);
+        return;
+      }
+
+      if (event.key !== "Tab" || !dialogRef.current) {
+        return;
+      }
+
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])",
+        ),
+      );
+
+      if (focusable.length === 0) {
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onOpenChange, open]);
+
+  const numericQuantity = Number(quantity);
+  const safeQuantity = Number.isFinite(numericQuantity) ? Math.max(0, Math.floor(numericQuantity)) : 0;
+  const previewQuantity = useMemo(() => {
+    if (movementType === "entree") {
+      return product.quantite + safeQuantity;
+    }
+
+    return Math.max(0, product.quantite - safeQuantity);
+  }, [movementType, product.quantite, safeQuantity]);
+
+  const showToast = (nextToast: ToastState) => {
+    setToast(nextToast);
+    window.setTimeout(() => setToast(null), 5000);
+  };
+
+  const submitMovement = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError(null);
+
+    if (!confirmed) {
+      setError("Veuillez confirmer explicitement le mouvement avant d'enregistrer.");
+      return;
+    }
+
+    if (!Number.isInteger(numericQuantity) || numericQuantity < 1) {
+      setError("La quantité doit être un nombre entier supérieur ou égal à 1.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError || !user) {
+        throw new Error("Vous devez être connecté pour enregistrer un mouvement.");
+      }
+
+      const { data: latestProduct, error: productError } = await supabase
+        .from("products")
+        .select("quantite, seuil_alerte")
+        .eq("id", product.id)
+        .single();
+
+      if (productError || !latestProduct) {
+        throw new Error(productError?.message ?? "Impossible de lire le stock actuel.");
+      }
+
+      const currentStock = Number(latestProduct.quantite);
+      const alertThreshold =
+        latestProduct.seuil_alerte === null || latestProduct.seuil_alerte === undefined
+          ? null
+          : Number(latestProduct.seuil_alerte);
+
+      if (movementType === "sortie" && safeQuantity > currentStock) {
+        throw new Error("La quantité demandée dépasse le stock disponible.");
+      }
+
+      const nextQuantity = movementType === "entree" ? currentStock + safeQuantity : currentStock - safeQuantity;
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name, email")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      const userName =
+        profile?.full_name?.trim() ||
+        profile?.email?.trim() ||
+        user.email ||
+        "Utilisateur";
+
+      const { error: insertError } = await supabase.from("movements").insert({
+        product_id: product.id,
+        user_id: user.id,
+        user_name: userName,
+        type: movementType,
+        quantite: safeQuantity,
+        motif,
+        notes: notes.trim() || null,
+      });
+
+      if (insertError) {
+        throw new Error(insertError.message);
+      }
+
+      let updateQuery = supabase
+        .from("products")
+        .update({ quantite: nextQuantity })
+        .eq("id", product.id);
+
+      if (movementType === "sortie") {
+        updateQuery = updateQuery.gte("quantite", safeQuantity);
+      }
+
+      const { error: updateError } = await updateQuery;
+
+      if (updateError) {
+        throw new Error(updateError.message);
+      }
+
+      showToast({ tone: "success", message: "Stock mis à jour" });
+
+      if (movementType === "sortie" && alertThreshold !== null && nextQuantity <= alertThreshold) {
+        window.setTimeout(() => {
+          showToast({ tone: "warning", message: "⚠️ Stock faible !" });
+        }, 250);
+      }
+
+      onSuccess?.();
+      router.refresh();
+      onOpenChange(false);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Une erreur est survenue.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+    );
+  }
+
+  return (
+    <>
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+      <div
+        className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm"
+        aria-hidden="true"
+        onClick={() => onOpenChange(false)}
+      />
+      <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="stock-movement-title"
+          className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"
+        >
+          <div className="mb-5 flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-slate-500">Mouvement de stock</p>
+              <h2 id="stock-movement-title" className="font-heading text-2xl font-semibold text-slate-900">
+                {product.designation}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+              aria-label="Fermer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <form className="space-y-5" onSubmit={submitMovement}>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setMovementType("sortie");
+                  setConfirmed(false);
+                }}
+                className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border px-4 py-3 text-base font-semibold transition ${
+                  movementType === "sortie"
+                    ? "border-red-500 bg-red-50 text-red-700 ring-2 ring-red-100"
+                    : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <ArrowDown className="h-5 w-5" />
+                Sortie 📤
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMovementType("entree");
+                  setConfirmed(false);
+                }}
+                className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border px-4 py-3 text-base font-semibold transition ${
+                  movementType === "entree"
+                    ? "border-emerald-500 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-100"
+                    : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <ArrowUp className="h-5 w-5" />
+                Entrée 📥
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="movement-quantity">
+                  Quantité
+                </label>
+                <input
+                  id="movement-quantity"
+                  type="number"
+                  min={1}
+                  max={movementType === "sortie" ? product.quantite : undefined}
+                  value={quantity}
+                  onChange={(event) => {
+                    setQuantity(event.target.value);
+                    setConfirmed(false);
+                  }}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="movement-motif">
+                  Motif
+                </label>
+                <select
+                  id="movement-motif"
+                  value={motif}
+                  onChange={(event) => setMotif(event.target.value)}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+                >
+                  {motifs.map((motifOption) => (
+                    <option key={motifOption} value={motifOption}>
+                      {motifOption}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-700" htmlFor="movement-notes">
+                Notes
+              </label>
+              <textarea
+                id="movement-notes"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                rows={3}
+                placeholder="Notes facultatives"
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+              />
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-slate-500">Quantité actuelle</span>
+                <span className="font-semibold text-slate-900">{product.quantite}</span>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-4">
+                <span className="text-slate-500">Après mouvement</span>
+                <span className={previewQuantity <= (product.seuil_alerte ?? -1) ? "font-semibold text-amber-700" : "font-semibold text-slate-900"}>
+                  {previewQuantity}
+                </span>
+              </div>
+            </div>
+
+            <label className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(event) => setConfirmed(event.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-amber-300"
+              />
+              <span>
+                Je confirme le mouvement {movementType === "entree" ? "d'entrée" : "de sortie"} de{" "}
+                <strong>{safeQuantity || 0}</strong> unité(s) pour <strong>{product.designation}</strong>.
+              </span>
+            </label>
+
+            {error ? (
+              <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {error}
+              </p>
+            ) : null}
+
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSubmitting ? "Enregistrement..." : "Enregistrer le mouvement"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function ToastBanner({ toast, onDismiss }: { toast: ToastState; onDismiss: () => void }) {
+  if (!toast) {
+    return null;
+  }
+
+  const toneClass =
+    toast.tone === "success"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+      : toast.tone === "warning"
+        ? "border-amber-200 bg-amber-50 text-amber-800"
+        : "border-red-200 bg-red-50 text-red-800";
+
+  return (
+    <div className={`fixed right-4 top-4 z-[60] flex max-w-sm items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${toneClass}`}>
+      <span>{toast.message}</span>
+      <button type="button" onClick={onDismiss} className="ml-auto rounded p-1 hover:bg-white/60" aria-label="Masquer">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
