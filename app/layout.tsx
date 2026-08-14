@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Roboto_Mono } from "next/font/google";
 import { Navbar } from "@/components/Navbar";
+import { InactivityGuard } from "@/components/InactivityGuard"; // ← ajouté
 import { getProfile, getUser } from "@/lib/supabase";
 import "./globals.css";
 
@@ -16,7 +17,8 @@ const geistMono = Roboto_Mono({
 
 export const metadata: Metadata = {
   title: "Labo Stock",
-  description: "Application de gestion de stock pour laboratoire pharmaceutique.",
+  description:
+    "Application de gestion de stock pour laboratoire pharmaceutique.",
 };
 
 export default async function RootLayout({
@@ -34,6 +36,8 @@ export default async function RootLayout({
     >
       <body className="min-h-full bg-background font-sans text-foreground">
         {user ? <Navbar profile={profile} userEmail={user.email} /> : null}
+        {user ? <InactivityGuard /> : null}{" "}
+        {/* ← ajouté, pas besoin sur les pages login/register */}
         {children}
       </body>
     </html>

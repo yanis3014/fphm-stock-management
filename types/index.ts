@@ -43,13 +43,13 @@ export interface MovementRow {
   product_id: string;
   user_id: string | null;
   user_name: string | null;
+  user_role: string | null; // ← ajouté
   type: "entree" | "sortie";
   quantite: number;
   motif: string | null;
   notes: string | null;
   created_at: string;
 }
-
 export interface Product {
   id: string;
   name: string;

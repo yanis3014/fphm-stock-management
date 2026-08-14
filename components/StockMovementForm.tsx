@@ -114,7 +114,9 @@ export function StockMovementForm({
   }, [onOpenChange, open]);
 
   const numericQuantity = Number(quantity);
-  const safeQuantity = Number.isFinite(numericQuantity) ? Math.max(0, Math.floor(numericQuantity)) : 0;
+  const safeQuantity = Number.isFinite(numericQuantity)
+    ? Math.max(0, Math.floor(numericQuantity))
+    : 0;
   const previewQuantity = useMemo(() => {
     if (movementType === "entree") {
       return product.quantite + safeQuantity;
@@ -133,7 +135,9 @@ export function StockMovementForm({
     setError(null);
 
     if (!confirmed) {
-      setError("Veuillez confirmer explicitement le mouvement avant d'enregistrer.");
+      setError(
+        "Veuillez confirmer explicitement le mouvement avant d'enregistrer.",
+      );
       return;
     }
 
@@ -151,7 +155,9 @@ export function StockMovementForm({
       } = await supabase.auth.getUser();
 
       if (userError || !user) {
-        throw new Error("Vous devez être connecté pour enregistrer un mouvement.");
+        throw new Error(
+          "Vous devez être connecté pour enregistrer un mouvement.",
+        );
       }
 
       const { data: latestProduct, error: productError } = await supabase
@@ -161,12 +167,15 @@ export function StockMovementForm({
         .single();
 
       if (productError || !latestProduct) {
-        throw new Error(productError?.message ?? "Impossible de lire le stock actuel.");
+        throw new Error(
+          productError?.message ?? "Impossible de lire le stock actuel.",
+        );
       }
 
       const currentStock = Number(latestProduct.quantite);
       const alertThreshold =
-        latestProduct.seuil_alerte === null || latestProduct.seuil_alerte === undefined
+        latestProduct.seuil_alerte === null ||
+        latestProduct.seuil_alerte === undefined
           ? null
           : Number(latestProduct.seuil_alerte);
 
@@ -174,11 +183,14 @@ export function StockMovementForm({
         throw new Error("La quantité demandée dépasse le stock disponible.");
       }
 
-      const nextQuantity = movementType === "entree" ? currentStock + safeQuantity : currentStock - safeQuantity;
+      const nextQuantity =
+        movementType === "entree"
+          ? currentStock + safeQuantity
+          : currentStock - safeQuantity;
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("full_name, email")
+        .select("full_name, email, role")
         .eq("id", user.id)
         .maybeSingle();
 
@@ -192,6 +204,7 @@ export function StockMovementForm({
         product_id: product.id,
         user_id: user.id,
         user_name: userName,
+        user_role: profile?.role ?? null, // ← ajouté
         type: movementType,
         quantite: safeQuantity,
         motif,
@@ -219,7 +232,11 @@ export function StockMovementForm({
 
       showToast({ tone: "success", message: "Stock mis à jour" });
 
-      if (movementType === "sortie" && alertThreshold !== null && nextQuantity <= alertThreshold) {
+      if (
+        movementType === "sortie" &&
+        alertThreshold !== null &&
+        nextQuantity <= alertThreshold
+      ) {
         window.setTimeout(() => {
           showToast({ tone: "warning", message: "⚠️ Stock faible !" });
         }, 250);
@@ -229,16 +246,18 @@ export function StockMovementForm({
       router.refresh();
       onOpenChange(false);
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Une erreur est survenue.");
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "Une erreur est survenue.",
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   if (!open) {
-    return (
-      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
-    );
+    return <ToastBanner toast={toast} onDismiss={() => setToast(null)} />;
   }
 
   return (
@@ -259,8 +278,13 @@ export function StockMovementForm({
         >
           <div className="mb-5 flex items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-medium text-slate-500">Mouvement de stock</p>
-              <h2 id="stock-movement-title" className="font-heading text-2xl font-semibold text-slate-900">
+              <p className="text-sm font-medium text-slate-500">
+                Mouvement de stock
+              </p>
+              <h2
+                id="stock-movement-title"
+                className="font-heading text-2xl font-semibold text-slate-900"
+              >
                 {product.designation}
               </h2>
             </div>
@@ -310,7 +334,10 @@ export function StockMovementForm({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700" htmlFor="movement-quantity">
+                <label
+                  className="text-sm font-medium text-slate-700"
+                  htmlFor="movement-quantity"
+                >
                   Quantité
                 </label>
                 <input
@@ -327,7 +354,10 @@ export function StockMovementForm({
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700" htmlFor="movement-motif">
+                <label
+                  className="text-sm font-medium text-slate-700"
+                  htmlFor="movement-motif"
+                >
                   Motif
                 </label>
                 <select
@@ -346,7 +376,10 @@ export function StockMovementForm({
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700" htmlFor="movement-notes">
+              <label
+                className="text-sm font-medium text-slate-700"
+                htmlFor="movement-notes"
+              >
                 Notes
               </label>
               <textarea
@@ -362,11 +395,19 @@ export function StockMovementForm({
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
               <div className="flex items-center justify-between gap-4">
                 <span className="text-slate-500">Quantité actuelle</span>
-                <span className="font-semibold text-slate-900">{product.quantite}</span>
+                <span className="font-semibold text-slate-900">
+                  {product.quantite}
+                </span>
               </div>
               <div className="mt-2 flex items-center justify-between gap-4">
                 <span className="text-slate-500">Après mouvement</span>
-                <span className={previewQuantity <= (product.seuil_alerte ?? -1) ? "font-semibold text-amber-700" : "font-semibold text-slate-900"}>
+                <span
+                  className={
+                    previewQuantity <= (product.seuil_alerte ?? -1)
+                      ? "font-semibold text-amber-700"
+                      : "font-semibold text-slate-900"
+                  }
+                >
                   {previewQuantity}
                 </span>
               </div>
@@ -380,8 +421,10 @@ export function StockMovementForm({
                 className="mt-1 h-4 w-4 rounded border-amber-300"
               />
               <span>
-                Je confirme le mouvement {movementType === "entree" ? "d'entrée" : "de sortie"} de{" "}
-                <strong>{safeQuantity || 0}</strong> unité(s) pour <strong>{product.designation}</strong>.
+                Je confirme le mouvement{" "}
+                {movementType === "entree" ? "d'entrée" : "de sortie"} de{" "}
+                <strong>{safeQuantity || 0}</strong> unité(s) pour{" "}
+                <strong>{product.designation}</strong>.
               </span>
             </label>
 
@@ -404,7 +447,9 @@ export function StockMovementForm({
                 disabled={isSubmitting}
                 className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isSubmitting ? "Enregistrement..." : "Enregistrer le mouvement"}
+                {isSubmitting
+                  ? "Enregistrement..."
+                  : "Enregistrer le mouvement"}
               </button>
             </div>
           </form>
@@ -414,7 +459,13 @@ export function StockMovementForm({
   );
 }
 
-function ToastBanner({ toast, onDismiss }: { toast: ToastState; onDismiss: () => void }) {
+function ToastBanner({
+  toast,
+  onDismiss,
+}: {
+  toast: ToastState;
+  onDismiss: () => void;
+}) {
   if (!toast) {
     return null;
   }
@@ -427,9 +478,16 @@ function ToastBanner({ toast, onDismiss }: { toast: ToastState; onDismiss: () =>
         : "border-red-200 bg-red-50 text-red-800";
 
   return (
-    <div className={`fixed right-4 top-4 z-[60] flex max-w-sm items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${toneClass}`}>
+    <div
+      className={`fixed right-4 top-4 z-[60] flex max-w-sm items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${toneClass}`}
+    >
       <span>{toast.message}</span>
-      <button type="button" onClick={onDismiss} className="ml-auto rounded p-1 hover:bg-white/60" aria-label="Masquer">
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="ml-auto rounded p-1 hover:bg-white/60"
+        aria-label="Masquer"
+      >
         <X className="h-4 w-4" />
       </button>
     </div>

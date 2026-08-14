@@ -42,6 +42,7 @@ type LocationRow = {
 type MovementRow = {
   id: string;
   user_name: string | null;
+  user_role: string | null; // ← ajouté
   type: "entree" | "sortie" | string;
   quantite: number | string | null;
   created_at: string;
@@ -89,7 +90,11 @@ function quantityLabel(product: ProductRow) {
   return `${toNumber(product.quantite)}${unit}`;
 }
 
-function alertReason(product: ProductRow, status: ProductStatus, bucket: "expired" | "soon" | "stock") {
+function alertReason(
+  product: ProductRow,
+  status: ProductStatus,
+  bucket: "expired" | "soon" | "stock",
+) {
   if (bucket === "soon") {
     return `Péremption le ${formatDate(product.date_peremption)}`;
   }
@@ -105,11 +110,15 @@ export default async function DashboardPage() {
   const [productsResult, locationsResult, movementsResult] = await Promise.all([
     supabase
       .from("products")
-      .select("id, designation, quantite, unite, seuil_alerte, date_peremption, location_id"),
+      .select(
+        "id, designation, quantite, unite, seuil_alerte, date_peremption, location_id",
+      ),
     supabase.from("locations").select("id, name, type").order("name"),
     supabase
       .from("movements")
-      .select("id, user_name, type, quantite, created_at, products(designation)")
+      .select(
+        "id, user_name, user_role, type, quantite, created_at, products(designation)",
+      )
       .order("created_at", { ascending: false })
       .limit(10),
   ]);
@@ -139,31 +148,39 @@ export default async function DashboardPage() {
   const stats = [
     {
       label: "Produits en stock",
-      value: productsWithStatus.filter((product) => toNumber(product.quantite) > 0).length,
+      value: productsWithStatus.filter(
+        (product) => toNumber(product.quantite) > 0,
+      ).length,
       icon: PackageCheck,
       tone: "bg-emerald-50 text-emerald-700 ring-emerald-100",
     },
     {
       label: "Rupture",
-      value: productsWithStatus.filter((product) => toNumber(product.quantite) <= 0).length,
+      value: productsWithStatus.filter(
+        (product) => toNumber(product.quantite) <= 0,
+      ).length,
       icon: Boxes,
       tone: "bg-red-50 text-red-700 ring-red-100",
     },
     {
       label: "Sous seuil d'alerte",
-      value: productsWithStatus.filter((product) => product.status === "low").length,
+      value: productsWithStatus.filter((product) => product.status === "low")
+        .length,
       icon: AlertTriangle,
       tone: "bg-orange-50 text-orange-700 ring-orange-100",
     },
     {
       label: "Périmant dans 30j",
-      value: productsWithStatus.filter((product) => product.expiringSoon).length,
+      value: productsWithStatus.filter((product) => product.expiringSoon)
+        .length,
       icon: CalendarClock,
       tone: "bg-sky-50 text-sky-700 ring-sky-100",
     },
   ];
 
-  const expiredAlerts = productsWithStatus.filter((product) => product.status === "expired");
+  const expiredAlerts = productsWithStatus.filter(
+    (product) => product.status === "expired",
+  );
   const soonAlerts = productsWithStatus.filter(
     (product) => product.status !== "expired" && product.expiringSoon,
   );
@@ -222,14 +239,22 @@ export default async function DashboardPage() {
   return (
     <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-8">
       <div className="space-y-2">
-        <p className="text-sm font-medium uppercase tracking-wide text-accent">Pilotage du stock</p>
-        <h1 className="font-heading text-3xl font-semibold text-primary">Dashboard</h1>
+        <p className="text-sm font-medium uppercase tracking-wide text-accent">
+          Pilotage du stock
+        </p>
+        <h1 className="font-heading text-3xl font-semibold text-primary">
+          Dashboard
+        </h1>
         <p className="max-w-2xl text-sm text-slate-600">
-          Vue priorisée des niveaux de stock, péremptions et mouvements récents du laboratoire.
+          Vue priorisée des niveaux de stock, péremptions et mouvements récents
+          du laboratoire.
         </p>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicateurs principaux">
+      <section
+        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        aria-label="Indicateurs principaux"
+      >
         {stats.map(({ label, value, icon: Icon, tone }) => (
           <article
             key={label}
@@ -238,7 +263,9 @@ export default async function DashboardPage() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-sm font-medium text-slate-500">{label}</p>
-                <p className="mt-3 text-3xl font-semibold text-slate-950">{value}</p>
+                <p className="mt-3 text-3xl font-semibold text-slate-950">
+                  {value}
+                </p>
               </div>
               <span className={cn("rounded-xl p-3 ring-1", tone)}>
                 <Icon className="h-5 w-5" aria-hidden="true" />
@@ -251,17 +278,30 @@ export default async function DashboardPage() {
       <section className="space-y-4" aria-labelledby="alertes-prioritaires">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 id="alertes-prioritaires" className="font-heading text-2xl font-semibold text-primary">
+            <h2
+              id="alertes-prioritaires"
+              className="font-heading text-2xl font-semibold text-primary"
+            >
               Alertes prioritaires
             </h2>
-            <p className="text-sm text-slate-600">Les produits sont classés par urgence sans doublon.</p>
+            <p className="text-sm text-slate-600">
+              Les produits sont classés par urgence sans doublon.
+            </p>
           </div>
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
           {alertSections.map((section) => (
-            <article key={section.title} className={cn("rounded-2xl border p-4", section.className)}>
+            <article
+              key={section.title}
+              className={cn("rounded-2xl border p-4", section.className)}
+            >
               <div className="flex items-center justify-between gap-3">
-                <h3 className={cn("font-heading text-lg font-semibold", section.titleClassName)}>
+                <h3
+                  className={cn(
+                    "font-heading text-lg font-semibold",
+                    section.titleClassName,
+                  )}
+                >
                   {section.title}
                 </h3>
                 <span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-semibold text-slate-700">
@@ -278,9 +318,16 @@ export default async function DashboardPage() {
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <p className="font-medium text-slate-950">{product.designation}</p>
+                          <p className="font-medium text-slate-950">
+                            {product.designation}
+                          </p>
                           <p className="mt-1 text-sm text-slate-600">
-                            {quantityLabel(product)} · {alertReason(product, product.status, section.bucket)}
+                            {quantityLabel(product)} ·{" "}
+                            {alertReason(
+                              product,
+                              product.status,
+                              section.bucket,
+                            )}
                           </p>
                         </div>
                         <ProductStatusBadge status={product.status} />
@@ -302,8 +349,12 @@ export default async function DashboardPage() {
         <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <h2 className="font-heading text-2xl font-semibold text-primary">Mouvements récents</h2>
-              <p className="text-sm text-slate-600">Les 10 dernières entrées et sorties enregistrées.</p>
+              <h2 className="font-heading text-2xl font-semibold text-primary">
+                Mouvements récents
+              </h2>
+              <p className="text-sm text-slate-600">
+                Les 10 dernières entrées et sorties enregistrées.
+              </p>
             </div>
           </div>
           <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
@@ -320,14 +371,24 @@ export default async function DashboardPage() {
                   const isEntry = movement.type === "entree";
 
                   return (
-                    <div key={movement.id} className="grid gap-3 p-4 text-sm md:grid-cols-[1.5fr_0.8fr_0.7fr_1fr_1fr] md:items-center">
+                    <div
+                      key={movement.id}
+                      className="grid gap-3 p-4 text-sm md:grid-cols-[1.5fr_0.8fr_0.7fr_1fr_1fr] md:items-center"
+                    >
                       <div>
                         <p className="font-medium text-slate-950">
-                        {getMovementProductName(movement.products)}
+                          {getMovementProductName(movement.products)}
                         </p>
-                        <p className="mt-1 text-xs text-slate-500 md:hidden">{formatDateTime(movement.created_at)}</p>
+                        <p className="mt-1 text-xs text-slate-500 md:hidden">
+                          {formatDateTime(movement.created_at)}
+                        </p>
                       </div>
-                      <span className={cn("inline-flex w-fit items-center rounded-full px-2.5 py-1 text-xs font-semibold", movementTone(movement.type))}>
+                      <span
+                        className={cn(
+                          "inline-flex w-fit items-center rounded-full px-2.5 py-1 text-xs font-semibold",
+                          movementTone(movement.type),
+                        )}
+                      >
                         {isEntry ? (
                           <ArrowUpRight className="mr-1 h-3.5 w-3.5" />
                         ) : (
@@ -339,13 +400,20 @@ export default async function DashboardPage() {
                         {isEntry ? "+" : "-"}
                         {toNumber(movement.quantite)}
                       </p>
-                      <p className="text-slate-600">{movement.user_name ?? "Utilisateur inconnu"}</p>
-                      <p className="hidden text-slate-600 md:block">{formatDateTime(movement.created_at)}</p>
+                      <p className="text-slate-600">
+                        {movement.user_name ?? "Utilisateur inconnu"}
+                        {movement.user_role ? ` · ${movement.user_role}` : ""}
+                      </p>
+                      <p className="hidden text-slate-600 md:block">
+                        {formatDateTime(movement.created_at)}
+                      </p>
                     </div>
                   );
                 })
               ) : (
-                <p className="p-4 text-sm text-slate-600">Aucun mouvement récent.</p>
+                <p className="p-4 text-sm text-slate-600">
+                  Aucun mouvement récent.
+                </p>
               )}
             </div>
           </div>
@@ -353,8 +421,12 @@ export default async function DashboardPage() {
 
         <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div>
-            <h2 className="font-heading text-2xl font-semibold text-primary">Stock par emplacement</h2>
-            <p className="text-sm text-slate-600">Nombre de produits et alertes par zone.</p>
+            <h2 className="font-heading text-2xl font-semibold text-primary">
+              Stock par emplacement
+            </h2>
+            <p className="text-sm text-slate-600">
+              Nombre de produits et alertes par zone.
+            </p>
           </div>
           <div className="mt-5 space-y-3">
             {locations.length > 0 ? (
@@ -369,15 +441,21 @@ export default async function DashboardPage() {
                       <MapPin className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <div>
-                      <p className="font-medium text-slate-950">{location.name}</p>
-                      <p className="text-xs capitalize text-slate-500">{location.type ?? "autre"}</p>
+                      <p className="font-medium text-slate-950">
+                        {location.name}
+                      </p>
+                      <p className="text-xs capitalize text-slate-500">
+                        {location.type ?? "autre"}
+                      </p>
                     </div>
                   </div>
                   <div className="text-right text-sm">
                     <p className="font-semibold text-slate-950">
                       {productCountByLocation.get(location.id) ?? 0} produits
                     </p>
-                    <p className="text-red-700">{alertCountByLocation.get(location.id) ?? 0} alertes</p>
+                    <p className="text-red-700">
+                      {alertCountByLocation.get(location.id) ?? 0} alertes
+                    </p>
                   </div>
                 </Link>
               ))

@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { ProductStatusBadge } from "@/components/ProductStatusBadge";
-import { getProductStatus, PRODUCT_STATUS_LABELS, type ProductStatus } from "@/lib/products/status";
+import {
+  getProductStatus,
+  PRODUCT_STATUS_LABELS,
+  type ProductStatus,
+} from "@/lib/products/status";
 import type { LocationRow, ProductWithLocation } from "@/types";
 
 interface ProductsListClientProps {
@@ -14,6 +18,7 @@ interface ProductsListClientProps {
 }
 
 const statusOptions: ProductStatus[] = ["expired", "out", "low", "ok"];
+const PAGE_SIZE = 25;
 
 function formatDate(value: string | null) {
   if (!value) {
@@ -23,27 +28,51 @@ function formatDate(value: string | null) {
   return new Intl.DateTimeFormat("fr-FR").format(new Date(`${value}T00:00:00`));
 }
 
-export function ProductsListClient({ products, locations, canCreate }: ProductsListClientProps) {
+export function ProductsListClient({
+  products,
+  locations,
+  canCreate,
+}: ProductsListClientProps) {
   const [locationId, setLocationId] = useState("all");
   const [status, setStatus] = useState<ProductStatus | "all">("all");
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
 
   const filteredProducts = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
 
     return products.filter((product) => {
       const productStatus = getProductStatus(product);
-      const matchesLocation = locationId === "all" || product.location_id === locationId;
+      const matchesLocation =
+        locationId === "all" || product.location_id === locationId;
       const matchesStatus = status === "all" || productStatus === status;
-      const searchable = [product.designation, product.reference, product.marque]
+      const searchable = [
+        product.designation,
+        product.reference,
+        product.marque,
+      ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
-      const matchesSearch = !normalizedSearch || searchable.includes(normalizedSearch);
+      const matchesSearch =
+        !normalizedSearch || searchable.includes(normalizedSearch);
 
       return matchesLocation && matchesStatus && matchesSearch;
     });
   }, [locationId, products, search, status]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [locationId, status, search]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredProducts.length / PAGE_SIZE),
+  );
+  const paginatedProducts = filteredProducts.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
 
   return (
     <div className="space-y-6">
@@ -79,7 +108,9 @@ export function ProductsListClient({ products, locations, canCreate }: ProductsL
             Statut
             <select
               value={status}
-              onChange={(event) => setStatus(event.target.value as ProductStatus | "all")}
+              onChange={(event) =>
+                setStatus(event.target.value as ProductStatus | "all")
+              }
               className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal"
             >
               <option value="all">Tous les statuts</option>
@@ -116,7 +147,7 @@ export function ProductsListClient({ products, locations, canCreate }: ProductsL
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filteredProducts.map((product) => {
+            {paginatedProducts.map((product) => {
               const productStatus = getProductStatus(product);
 
               return (
@@ -124,7 +155,11 @@ export function ProductsListClient({ products, locations, canCreate }: ProductsL
                   <td className="px-4 py-3 font-medium text-slate-900">
                     <Link href={`/products/${product.id}`} className="block">
                       {product.designation}
-                      {product.marque ? <span className="block text-xs font-normal text-slate-500">{product.marque}</span> : null}
+                      {product.marque ? (
+                        <span className="block text-xs font-normal text-slate-500">
+                          {product.marque}
+                        </span>
+                      ) : null}
                     </Link>
                   </td>
                   <td className="px-4 py-3 text-slate-600">
@@ -139,7 +174,8 @@ export function ProductsListClient({ products, locations, canCreate }: ProductsL
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     <Link href={`/products/${product.id}`} className="block">
-                      {Number(product.quantite).toLocaleString("fr-FR")} {product.unite ?? ""}
+                      {Number(product.quantite).toLocaleString("fr-FR")}{" "}
+                      {product.unite ?? ""}
                     </Link>
                   </td>
                   <td className="px-4 py-3 text-slate-600">
@@ -158,7 +194,10 @@ export function ProductsListClient({ products, locations, canCreate }: ProductsL
 
             {filteredProducts.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                <td
+                  colSpan={6}
+                  className="px-4 py-10 text-center text-slate-500"
+                >
                   Aucun produit ne correspond aux filtres.
                 </td>
               </tr>
@@ -166,6 +205,35 @@ export function ProductsListClient({ products, locations, canCreate }: ProductsL
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 ? (
+        <div className="flex items-center justify-between px-2">
+          <p className="text-sm text-slate-600">
+            Page {currentPage} sur {totalPages} · {filteredProducts.length}{" "}
+            produit(s)
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              disabled={currentPage === 1}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-40"
+            >
+              Précédent
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setCurrentPage((page) => Math.min(totalPages, page + 1))
+              }
+              disabled={currentPage === totalPages}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-40"
+            >
+              Suivant
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
