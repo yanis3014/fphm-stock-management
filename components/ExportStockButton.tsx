@@ -21,14 +21,17 @@ export default function ExportStockButton() {
         .select(
           `
           id,
-          name,
-          sku,
-          quantity,
-          status,
+          designation,
+          reference,
+          marque,
+          conditionnement,
+          quantite,
+          unite,
+          date_peremption,
           created_at
         `,
         )
-        .order("name", { ascending: true });
+        .order("designation", { ascending: true });
 
       if (error) throw error;
 
