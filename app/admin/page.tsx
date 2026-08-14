@@ -85,11 +85,11 @@ export default async function AdminPage() {
         <div className="mb-4 flex items-center gap-2">
           <Download className="h-5 w-5 text-accent" />
           <h2 className="font-heading text-2xl font-semibold text-primary">
-            Export de l'inventaire
+            Export de l&apos;inventaire
           </h2>
         </div>
         <p className="mb-4 text-sm text-slate-600">
-          Téléchargez un instantané complet de l'état actuel des stocks au
+          Téléchargez un instantané complet de l&apos;état actuel des stocks au
           format CSV.
         </p>
         <ExportStockButton />
