@@ -30,7 +30,7 @@ export default function QRScanner({
     const startScanner = async () => {
       try {
         await html5QrCode.start(
-          { facingMode: "user" }, // "user" = caméra de devant (selfie). Mets "environment" si tu veux la caméra arrière.
+          { facingMode: "environment" }, // "user" = caméra de devant (selfie). Mets "environment" si tu veux la caméra arrière.
           {
             fps: 10,
             qrbox: (viewportWidth, viewportHeight) => {
