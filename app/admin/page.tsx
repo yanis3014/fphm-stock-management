@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BarChart3, Download, History, QrCode, RefreshCcw } from "lucide-react";
 import { requireAuthenticatedUser } from "@/lib/admin-auth";
-
+import ExportStockButton from "@/components/ExportStockButton";
 type InventoryReportRow = {
   id: string;
   date_inventaire: string;
@@ -44,7 +44,9 @@ export default async function AdminPage() {
   const { supabase } = await requireAuthenticatedUser();
   const { data } = await supabase
     .from("inventory_reports")
-    .select("id, date_inventaire, responsable_name, total_produits, concordants, mis_a_jour, nouveaux, ignores")
+    .select(
+      "id, date_inventaire, responsable_name, total_produits, concordants, mis_a_jour, nouveaux, ignores",
+    )
     .order("date_inventaire", { ascending: false })
     .limit(8);
   const reports = (data ?? []) as InventoryReportRow[];
@@ -52,8 +54,13 @@ export default async function AdminPage() {
   return (
     <main className="mx-auto max-w-7xl space-y-8 px-6 py-8">
       <div className="space-y-2">
-        <h1 className="font-heading text-3xl font-semibold text-primary">Administration</h1>
-        <p className="text-slate-600">Import, inventaire, QR codes et historiques (accès ouvert à tous les comptes pour l’instant).</p>
+        <h1 className="font-heading text-3xl font-semibold text-primary">
+          Administration
+        </h1>
+        <p className="text-slate-600">
+          Import, inventaire, QR codes et historiques (accès ouvert à tous les
+          comptes pour l’instant).
+        </p>
       </div>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -66,7 +73,9 @@ export default async function AdminPage() {
             <div className="mb-4 inline-flex rounded-xl bg-accent/10 p-3 text-accent">
               <Icon className="h-6 w-6" />
             </div>
-            <h2 className="font-heading text-xl font-semibold text-slate-950 group-hover:text-primary">{title}</h2>
+            <h2 className="font-heading text-xl font-semibold text-slate-950 group-hover:text-primary">
+              {title}
+            </h2>
             <p className="mt-2 text-sm text-slate-600">{description}</p>
           </Link>
         ))}
@@ -74,8 +83,24 @@ export default async function AdminPage() {
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="mb-4 flex items-center gap-2">
+          <Download className="h-5 w-5 text-accent" />
+          <h2 className="font-heading text-2xl font-semibold text-primary">
+            Export de l'inventaire
+          </h2>
+        </div>
+        <p className="mb-4 text-sm text-slate-600">
+          Téléchargez un instantané complet de l'état actuel des stocks au
+          format CSV.
+        </p>
+        <ExportStockButton />
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mb-4 flex items-center gap-2">
           <History className="h-5 w-5 text-accent" />
-          <h2 className="font-heading text-2xl font-semibold text-primary">Historique inventaires</h2>
+          <h2 className="font-heading text-2xl font-semibold text-primary">
+            Historique inventaires
+          </h2>
         </div>
 
         {reports.length ? (
@@ -95,8 +120,12 @@ export default async function AdminPage() {
               <tbody className="divide-y divide-slate-100">
                 {reports.map((report) => (
                   <tr key={report.id}>
-                    <td className="px-4 py-3">{new Date(report.date_inventaire).toLocaleString("fr-FR")}</td>
-                    <td className="px-4 py-3">{report.responsable_name || "-"}</td>
+                    <td className="px-4 py-3">
+                      {new Date(report.date_inventaire).toLocaleString("fr-FR")}
+                    </td>
+                    <td className="px-4 py-3">
+                      {report.responsable_name || "-"}
+                    </td>
                     <td className="px-4 py-3">{report.total_produits ?? 0}</td>
                     <td className="px-4 py-3">{report.concordants ?? 0}</td>
                     <td className="px-4 py-3">{report.mis_a_jour ?? 0}</td>
