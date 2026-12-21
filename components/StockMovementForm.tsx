@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Minus, Plus, X } from "lucide-react";
 import { supabase } from "@/lib/supabase-client";
 
 type MovementType = "entree" | "sortie";
@@ -238,7 +238,7 @@ export function StockMovementForm({
         nextQuantity <= alertThreshold
       ) {
         window.setTimeout(() => {
-          showToast({ tone: "warning", message: "⚠️ Stock faible !" });
+          showToast({ tone: "warning", message: "Attention : stock faible pour ce produit." });
         }, 250);
       }
 
@@ -292,9 +292,9 @@ export function StockMovementForm({
               type="button"
               onClick={() => onOpenChange(false)}
               className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
-              aria-label="Fermer"
+              aria-label="Fermer la fenêtre"
             >
-              <X className="h-5 w-5" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
@@ -306,14 +306,15 @@ export function StockMovementForm({
                   setMovementType("sortie");
                   setConfirmed(false);
                 }}
-                className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border px-4 py-3 text-base font-semibold transition ${
+                aria-pressed={movementType === "sortie"}
+                className={`btn-reset flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border-2 px-4 py-3 text-base font-semibold transition ${
                   movementType === "sortie"
-                    ? "border-red-500 bg-red-50 text-red-700 ring-2 ring-red-100"
-                    : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                    ? "border-primary bg-secondary text-primary"
+                    : "border-border bg-white text-foreground hover:bg-muted"
                 }`}
               >
-                <ArrowDown className="h-5 w-5" />
-                Sortie 📤
+                <ArrowDown className="h-6 w-6" aria-hidden="true" />
+                Sortie
               </button>
               <button
                 type="button"
@@ -321,14 +322,15 @@ export function StockMovementForm({
                   setMovementType("entree");
                   setConfirmed(false);
                 }}
-                className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border px-4 py-3 text-base font-semibold transition ${
+                aria-pressed={movementType === "entree"}
+                className={`btn-reset flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border-2 px-4 py-3 text-base font-semibold transition ${
                   movementType === "entree"
-                    ? "border-emerald-500 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-100"
-                    : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                    ? "border-primary bg-secondary text-primary"
+                    : "border-border bg-white text-foreground hover:bg-muted"
                 }`}
               >
-                <ArrowUp className="h-5 w-5" />
-                Entrée 📥
+                <ArrowUp className="h-6 w-6" aria-hidden="true" />
+                Entrée
               </button>
             </div>
 
@@ -340,18 +342,50 @@ export function StockMovementForm({
                 >
                   Quantité
                 </label>
-                <input
-                  id="movement-quantity"
-                  type="number"
-                  min={1}
-                  max={movementType === "sortie" ? product.quantite : undefined}
-                  value={quantity}
-                  onChange={(event) => {
-                    setQuantity(event.target.value);
-                    setConfirmed(false);
-                  }}
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
-                />
+                <div className="flex items-stretch gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuantity(String(Math.max(1, safeQuantity - 1)));
+                      setConfirmed(false);
+                    }}
+                    className="btn-reset flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-input bg-white hover:bg-muted"
+                    aria-label="Diminuer la quantité"
+                  >
+                    <Minus className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                  <input
+                    id="movement-quantity"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={movementType === "sortie" ? product.quantite : undefined}
+                    value={quantity}
+                    onChange={(event) => {
+                      setQuantity(event.target.value);
+                      setConfirmed(false);
+                    }}
+                    className="w-full min-w-0 text-center text-lg font-semibold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = safeQuantity + 1;
+                      setQuantity(
+                        String(
+                          movementType === "sortie"
+                            ? Math.min(next, Math.max(1, product.quantite))
+                            : next,
+                        ),
+                      );
+                      setConfirmed(false);
+                    }}
+                    className="btn-reset flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-input bg-white hover:bg-muted"
+                    aria-label="Augmenter la quantité"
+                  >
+                    <Plus className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
               <div className="space-y-2">
                 <label
@@ -429,7 +463,7 @@ export function StockMovementForm({
             </label>
 
             {error ? (
-              <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p role="alert" className="alert alert-error">
                 {error}
               </p>
             ) : null}
@@ -438,14 +472,15 @@ export function StockMovementForm({
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                className="btn btn-secondary"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                aria-busy={isSubmitting}
+                className="btn btn-primary"
               >
                 {isSubmitting
                   ? "Enregistrement..."
@@ -479,16 +514,18 @@ function ToastBanner({
 
   return (
     <div
-      className={`fixed right-4 top-4 z-[60] flex max-w-sm items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${toneClass}`}
+      role={toast.tone === "error" ? "alert" : "status"}
+      aria-live={toast.tone === "error" ? "assertive" : "polite"}
+      className={`fixed inset-x-4 top-4 z-[60] flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg sm:left-auto sm:max-w-sm ${toneClass}`}
     >
       <span>{toast.message}</span>
       <button
         type="button"
         onClick={onDismiss}
         className="ml-auto rounded p-1 hover:bg-white/60"
-        aria-label="Masquer"
+        aria-label="Masquer le message"
       >
-        <X className="h-4 w-4" />
+        <X className="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
   );

@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { QRCodeDisplay } from "@/components/QRCodeDisplay";
+import { PageHeader } from "@/components/PageHeader";
 import { requireAuthenticatedUser } from "@/lib/admin-auth";
 import { getServerBaseUrl } from "@/lib/app-url";
 
@@ -7,6 +9,10 @@ type LocationRow = {
   name: string;
   type: string | null;
   description: string | null;
+};
+
+export const metadata: Metadata = {
+  title: "QR emplacements",
 };
 
 export default async function AdminLocationsPage() {
@@ -24,16 +30,12 @@ export default async function AdminLocationsPage() {
   const locations = (data ?? []) as LocationRow[];
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-6 py-8">
-      <div className="space-y-2">
-        <p className="text-sm font-medium text-accent">Administration</p>
-        <h1 className="font-heading text-3xl font-semibold text-primary">
-          QR codes emplacements
-        </h1>
-        <p className="max-w-2xl text-slate-600">
-          Imprimez un QR code pour chaque zone de stockage du laboratoire.
-        </p>
-      </div>
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <PageHeader
+        eyebrow="Administration"
+        title="QR codes des emplacements"
+        description="Imprimez un QR code pour chaque zone de stockage du laboratoire."
+      />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {locations.map((location) => (

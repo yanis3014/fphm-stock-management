@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
-import { Inter, Roboto_Mono } from "next/font/google";
-import { Navbar } from "@/components/Navbar";
-import { InactivityGuard } from "@/components/InactivityGuard"; // ← ajouté
+import type { Metadata, Viewport } from "next";
+import { Inter, Roboto_Mono, Space_Grotesk } from "next/font/google";
+import { AppShell } from "@/components/AppShell";
+import { InactivityGuard } from "@/components/InactivityGuard";
 import { getProfile, getUser } from "@/lib/supabase";
 import "./globals.css";
 
@@ -15,10 +15,24 @@ const geistMono = Roboto_Mono({
   subsets: ["latin"],
 });
 
+const display = Space_Grotesk({
+  variable: "--font-display",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
-  title: "Labo Stock",
+  title: {
+    default: "Labo Stock",
+    template: "%s | Labo Stock",
+  },
   description:
     "Application de gestion de stock pour laboratoire pharmaceutique.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#0b5d55",
 };
 
 export default async function RootLayout({
@@ -32,13 +46,29 @@ export default async function RootLayout({
   return (
     <html
       lang="fr"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${display.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-background font-sans text-foreground">
-        {user ? <Navbar profile={profile} userEmail={user.email} /> : null}
-        {user ? <InactivityGuard /> : null}{" "}
-        {/* ← ajouté, pas besoin sur les pages login/register */}
-        {children}
+        <a
+          href="#contenu"
+          className="sr-only z-[100] rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+        >
+          Aller au contenu principal
+        </a>
+        {user ? (
+          <AppShell
+            fullName={profile?.full_name ?? null}
+            role={profile?.role ?? null}
+            email={user.email ?? null}
+          >
+            {children}
+          </AppShell>
+        ) : (
+          <div id="contenu" tabIndex={-1} className="outline-none">
+            {children}
+          </div>
+        )}
+        {user ? <InactivityGuard /> : null}
       </body>
     </html>
   );

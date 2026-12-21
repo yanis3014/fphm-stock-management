@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { QRCodePrintGrid, type ProductQrItem } from "@/components/QRCodePrintGrid";
+import { PageHeader } from "@/components/PageHeader";
 import { requireAuthenticatedUser } from "@/lib/admin-auth";
 import { getServerBaseUrl } from "@/lib/app-url";
 
@@ -17,6 +19,10 @@ function getLocationName(locations: ProductRow["locations"]) {
 
   return locations?.name ?? null;
 }
+
+export const metadata: Metadata = {
+  title: "Étiquettes QR produits",
+};
 
 export default async function AdminQRCodesPage() {
   const { supabase } = await requireAuthenticatedUser();
@@ -39,15 +45,13 @@ export default async function AdminQRCodesPage() {
   }));
 
   return (
-    <main className="qr-print-root mx-auto max-w-7xl space-y-6 px-6 py-8">
-      <div className="qr-screen-only space-y-2 print:hidden">
-        <p className="text-sm font-medium text-accent">Administration</p>
-        <h1 className="font-heading text-3xl font-semibold text-primary">
-          QR codes produits
-        </h1>
-        <p className="max-w-2xl text-slate-600">
-          Generez, filtrez et imprimez les QR codes de tracabilite des produits.
-        </p>
+    <main className="qr-print-root mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <div className="qr-screen-only print:hidden">
+        <PageHeader
+        eyebrow="Administration"
+        title="Étiquettes QR des produits"
+        description="Générez, filtrez et imprimez les QR codes de traçabilité des produits."
+      />
       </div>
 
       <QRCodePrintGrid products={products} baseUrl={baseUrl} />

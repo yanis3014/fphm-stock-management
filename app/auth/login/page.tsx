@@ -3,8 +3,23 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { FlaskConical } from "lucide-react";
+import { CircleAlert } from "lucide-react";
+import { AuthLayout } from "@/components/AuthLayout";
+import { PasswordField } from "@/components/PasswordField";
 import { createClientComponentClient } from "@/lib/supabase-client";
+
+/** N'accepte que les chemins internes (évite les redirections vers un autre site). */
+function getSafeRedirect() {
+  const target = new URLSearchParams(window.location.search).get(
+    "redirectedFrom",
+  );
+
+  if (target && target.startsWith("/") && !target.startsWith("//")) {
+    return target;
+  }
+
+  return "/dashboard";
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,72 +42,76 @@ export default function LoginPage() {
     setIsLoading(false);
 
     if (signInError) {
-      setError("Identifiants invalides. Verifiez votre email et votre mot de passe.");
+      setError(
+        "Identifiants invalides. Vérifiez votre email et votre mot de passe.",
+      );
       return;
     }
 
-    router.replace("/dashboard");
+    router.replace(getSafeRedirect());
     router.refresh();
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[linear-gradient(135deg,var(--primary)_0%,#0f172a_55%,#020617_100%)] px-6 py-12">
-      <section className="w-full max-w-md rounded-3xl border border-white/20 bg-white/95 p-8 shadow-2xl shadow-slate-950/30">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
-            <FlaskConical className="h-7 w-7" aria-hidden="true" />
-          </div>
-          <h1 className="font-heading text-3xl font-semibold text-primary">Connexion</h1>
-          <p className="mt-2 text-sm text-slate-600">Accedez au stock du laboratoire.</p>
+    <AuthLayout
+      title="Connexion"
+      subtitle="Entrez vos identifiants pour accéder au stock."
+    >
+      <form className="space-y-5" onSubmit={handleSubmit} noValidate={false}>
+        <div>
+          <label htmlFor="email" className="field-label">
+            Email professionnel
+          </label>
+          <input
+            id="email"
+            className="w-full"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            autoComplete="email"
+            inputMode="email"
+            required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "login-error" : undefined}
+          />
         </div>
 
-        <form className="space-y-4" onSubmit={handleSubmit}>
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            <span>Email professionnel</span>
-            <input
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/20"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="email"
-              required
-            />
-          </label>
+        <PasswordField
+          id="password"
+          label="Mot de passe"
+          value={password}
+          onChange={setPassword}
+          autoComplete="current-password"
+          invalid={Boolean(error)}
+          describedBy={error ? "login-error" : undefined}
+        />
 
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            <span>Mot de passe</span>
-            <input
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/20"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="current-password"
-              required
-            />
-          </label>
+        {error ? (
+          <p id="login-error" role="alert" className="alert alert-error">
+            <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            {error}
+          </p>
+        ) : null}
 
-          {error ? (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
+        <button
+          className="btn btn-primary btn-lg w-full"
+          type="submit"
+          disabled={isLoading}
+          aria-busy={isLoading}
+        >
+          {isLoading ? "Connexion en cours…" : "Se connecter"}
+        </button>
+      </form>
 
-          <button
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-70"
-            type="submit"
-            disabled={isLoading}
-          >
-            {isLoading ? "Connexion..." : "Se connecter"}
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-slate-600">
-          Pas encore de compte ?{" "}
-          <Link className="font-semibold text-primary hover:underline" href="/auth/register">
-            Creer un compte
-          </Link>
-        </p>
-      </section>
-    </main>
+      <p className="text-center text-sm text-muted-foreground">
+        Pas encore de compte ?{" "}
+        <Link
+          className="font-semibold text-primary underline underline-offset-4"
+          href="/auth/register"
+        >
+          Créer un compte
+        </Link>
+      </p>
+    </AuthLayout>
   );
 }

@@ -1,56 +1,100 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { ProductStatusBadge } from "@/components/ProductStatusBadge";
 import {
+  addDaysIso,
   getProductStatus,
-  PRODUCT_STATUS_LABELS,
+  getTodayIso,
+  isExpiringSoon,
   type ProductStatus,
 } from "@/lib/products/status";
+import { cn } from "@/lib/utils";
 import type { LocationRow, ProductWithLocation } from "@/types";
+
+export type StatusFilter = ProductStatus | "soon" | "all";
 
 interface ProductsListClientProps {
   products: ProductWithLocation[];
   locations: LocationRow[];
   canCreate: boolean;
+  initialStatus?: StatusFilter;
+  initialLocationId?: string;
 }
 
-const statusOptions: ProductStatus[] = ["expired", "out", "low", "ok"];
 const PAGE_SIZE = 25;
+
+const filterChips: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "Tous" },
+  { value: "expired", label: "Périmés" },
+  { value: "out", label: "En rupture" },
+  { value: "low", label: "Stock faible" },
+  { value: "soon", label: "Expirent sous 30 jours" },
+];
 
 function formatDate(value: string | null) {
   if (!value) {
-    return "Non renseignée";
+    return "Sans date";
   }
 
   return new Intl.DateTimeFormat("fr-FR").format(new Date(`${value}T00:00:00`));
+}
+
+function formatQuantity(product: ProductWithLocation) {
+  return `${Number(product.quantite).toLocaleString("fr-FR")} ${product.unite ?? ""}`.trim();
 }
 
 export function ProductsListClient({
   products,
   locations,
   canCreate,
+  initialStatus = "all",
+  initialLocationId = "all",
 }: ProductsListClientProps) {
-  const [locationId, setLocationId] = useState("all");
-  const [status, setStatus] = useState<ProductStatus | "all">("all");
+  const router = useRouter();
+  const [locationId, setLocationId] = useState(initialLocationId);
+  const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const filteredProducts = useMemo(() => {
+  const todayIso = getTodayIso();
+  const limitIso = addDaysIso(todayIso, 30);
+
+  const enriched = useMemo(
+    () =>
+      products.map((product) => ({
+        product,
+        status: getProductStatus(product),
+        soon: isExpiringSoon(product, todayIso, limitIso),
+      })),
+    [products, todayIso, limitIso],
+  );
+
+  const counts = useMemo(
+    () => ({
+      all: enriched.length,
+      expired: enriched.filter((item) => item.status === "expired").length,
+      out: enriched.filter((item) => item.status === "out").length,
+      low: enriched.filter((item) => item.status === "low").length,
+      ok: enriched.filter((item) => item.status === "ok").length,
+      soon: enriched.filter((item) => item.soon).length,
+    }),
+    [enriched],
+  );
+
+  const filtered = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
 
-    return products.filter((product) => {
-      const productStatus = getProductStatus(product);
+    return enriched.filter(({ product, status: productStatus, soon }) => {
       const matchesLocation =
         locationId === "all" || product.location_id === locationId;
-      const matchesStatus = status === "all" || productStatus === status;
-      const searchable = [
-        product.designation,
-        product.reference,
-        product.marque,
-      ]
+      const matchesStatus =
+        status === "all" ||
+        (status === "soon" ? soon : productStatus === status);
+      const searchable = [product.designation, product.reference, product.marque]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
@@ -59,41 +103,62 @@ export function ProductsListClient({
 
       return matchesLocation && matchesStatus && matchesSearch;
     });
-  }, [locationId, products, search, status]);
+  }, [enriched, locationId, search, status]);
 
   useEffect(() => {
     setCurrentPage(1);
   }, [locationId, status, search]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredProducts.length / PAGE_SIZE),
-  );
-  const paginatedProducts = filteredProducts.slice(
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageItems = filtered.slice(
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE,
   );
+  const hasFilters = search !== "" || status !== "all" || locationId !== "all";
+
+  function resetFilters() {
+    setSearch("");
+    setStatus("all");
+    setLocationId("all");
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between">
-        <div className="grid flex-1 gap-3 md:grid-cols-3">
-          <label className="space-y-1 text-sm font-medium text-slate-700">
-            Recherche
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Désignation, référence, marque..."
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal"
-            />
-          </label>
+    <div className="space-y-5">
+      <section
+        aria-label="Recherche et filtres"
+        className="card space-y-4 !p-4 sm:!p-5"
+      >
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+          <div className="flex-[2]">
+            <label htmlFor="recherche-produit" className="field-label">
+              Rechercher un produit
+            </label>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <input
+                id="recherche-produit"
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Nom, référence ou marque"
+                autoComplete="off"
+                className="w-full !pl-11"
+              />
+            </div>
+          </div>
 
-          <label className="space-y-1 text-sm font-medium text-slate-700">
-            Emplacement
+          <div className="flex-1">
+            <label htmlFor="filtre-emplacement" className="field-label">
+              Emplacement
+            </label>
             <select
+              id="filtre-emplacement"
               value={locationId}
               onChange={(event) => setLocationId(event.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal"
+              className="w-full"
             >
               <option value="all">Tous les emplacements</option>
               {locations.map((location) => (
@@ -102,123 +167,198 @@ export function ProductsListClient({
                 </option>
               ))}
             </select>
-          </label>
-
-          <label className="space-y-1 text-sm font-medium text-slate-700">
-            Statut
-            <select
-              value={status}
-              onChange={(event) =>
-                setStatus(event.target.value as ProductStatus | "all")
-              }
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal"
-            >
-              <option value="all">Tous les statuts</option>
-              {statusOptions.map((option) => (
-                <option key={option} value={option}>
-                  {PRODUCT_STATUS_LABELS[option]}
-                </option>
-              ))}
-            </select>
-          </label>
+          </div>
         </div>
 
-        {canCreate ? (
-          <Link
-            href="/products/new"
-            className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition hover:bg-primary/90"
-          >
-            <Plus className="h-4 w-4" />
-            Ajouter un produit
-          </Link>
-        ) : null}
-      </div>
+        <div
+          role="group"
+          aria-label="Filtrer par statut"
+          className="flex flex-wrap gap-2"
+        >
+          {filterChips.map((chip) => {
+            const active = status === chip.value;
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-full divide-y divide-slate-200 text-sm">
-          <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Désignation</th>
-              <th className="px-4 py-3">Référence/Lot</th>
-              <th className="px-4 py-3">Emplacement</th>
-              <th className="px-4 py-3">Quantité</th>
-              <th className="px-4 py-3">Date péremption</th>
-              <th className="px-4 py-3">Statut</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {paginatedProducts.map((product) => {
-              const productStatus = getProductStatus(product);
-
-              return (
-                <tr key={product.id} className="transition hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-slate-900">
-                    <Link href={`/products/${product.id}`} className="block">
-                      {product.designation}
-                      {product.marque ? (
-                        <span className="block text-xs font-normal text-slate-500">
-                          {product.marque}
-                        </span>
-                      ) : null}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    <Link href={`/products/${product.id}`} className="block">
-                      {product.reference ?? "Non renseignée"}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    <Link href={`/products/${product.id}`} className="block">
-                      {product.locations?.name ?? "Sans emplacement"}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    <Link href={`/products/${product.id}`} className="block">
-                      {Number(product.quantite).toLocaleString("fr-FR")}{" "}
-                      {product.unite ?? ""}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    <Link href={`/products/${product.id}`} className="block">
-                      {formatDate(product.date_peremption)}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3">
-                    <Link href={`/products/${product.id}`} className="block">
-                      <ProductStatusBadge status={productStatus} />
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-
-            {filteredProducts.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={6}
-                  className="px-4 py-10 text-center text-slate-500"
+            return (
+              <button
+                key={chip.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStatus(chip.value)}
+                className={cn(
+                  "btn-reset inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors",
+                  active
+                    ? "border-primary bg-primary text-white"
+                    : "border-input bg-white text-foreground hover:bg-muted",
+                )}
+              >
+                {chip.label}
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-xs",
+                    active ? "bg-white/20" : "bg-muted",
+                  )}
                 >
-                  Aucun produit ne correspond aux filtres.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+                  {counts[chip.value]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p role="status" aria-live="polite" className="text-sm font-medium">
+          {filtered.length === 0
+            ? "Aucun produit trouvé"
+            : `${filtered.length.toLocaleString("fr-FR")} ${filtered.length > 1 ? "produits" : "produit"}`}
+          {hasFilters ? " avec ces filtres" : ""}
+        </p>
+        <div className="flex flex-wrap gap-3">
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="btn btn-secondary"
+            >
+              Réinitialiser les filtres
+            </button>
+          ) : null}
+          {canCreate ? (
+            <Link href="/products/new" className="btn btn-primary">
+              <Plus className="h-5 w-5" aria-hidden="true" />
+              Ajouter un produit
+            </Link>
+          ) : null}
+        </div>
       </div>
+
+      {filtered.length === 0 ? (
+        <div className="card py-12 text-center">
+          <p className="font-heading text-xl font-bold">
+            Aucun produit ne correspond
+          </p>
+          <p className="mt-1 text-muted-foreground">
+            Essayez un autre mot ou retirez un filtre.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="hidden overflow-hidden rounded-2xl border border-border bg-white md:block">
+            <table className="w-full border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Liste des produits, page {currentPage} sur {totalPages}
+              </caption>
+              <thead className="bg-muted text-xs uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Produit
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Emplacement
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Quantité
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Péremption
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Statut
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {pageItems.map(({ product, status: productStatus }) => (
+                  <tr
+                    key={product.id}
+                    onClick={() => router.push(`/products/${product.id}`)}
+                    className="cursor-pointer transition-colors hover:bg-muted/60"
+                  >
+                    <th scope="row" className="px-4 py-3.5 font-normal">
+                      <Link
+                        href={`/products/${product.id}`}
+                        className="block font-semibold text-foreground underline-offset-4 hover:underline"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {product.designation}
+                      </Link>
+                      <span className="text-sm text-muted-foreground">
+                        {[product.reference, product.marque]
+                          .filter(Boolean)
+                          .join(" · ") || "Sans référence"}
+                      </span>
+                    </th>
+                    <td className="px-4 py-3.5">
+                      {product.locations?.name ?? "Sans emplacement"}
+                    </td>
+                    <td className="px-4 py-3.5 font-semibold">
+                      {formatQuantity(product)}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {formatDate(product.date_peremption)}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <ProductStatusBadge status={productStatus} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="space-y-3 md:hidden" aria-label="Liste des produits">
+            {pageItems.map(({ product, status: productStatus }) => (
+              <li key={product.id}>
+                <Link
+                  href={`/products/${product.id}`}
+                  className="card block space-y-3 !p-4 transition-shadow hover:shadow-md"
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="flex min-w-0 flex-col">
+                      <span className="font-semibold">{product.designation}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {product.locations?.name ?? "Sans emplacement"}
+                      </span>
+                    </span>
+                    <ChevronRight
+                      className="mt-1 h-5 w-5 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-lg font-bold">
+                      {formatQuantity(product)}
+                    </span>
+                    <ProductStatusBadge status={productStatus} />
+                  </span>
+                  {product.date_peremption ? (
+                    <span className="block text-sm text-muted-foreground">
+                      Péremption : {formatDate(product.date_peremption)}
+                    </span>
+                  ) : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {totalPages > 1 ? (
-        <div className="flex items-center justify-between px-2">
-          <p className="text-sm text-slate-600">
-            Page {currentPage} sur {totalPages} · {filteredProducts.length}{" "}
-            produit(s)
+        <nav
+          aria-label="Pagination"
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <p className="text-sm text-muted-foreground">
+            Page {currentPage} sur {totalPages}
           </p>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
               disabled={currentPage === 1}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-40"
+              className="btn btn-secondary"
             >
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
               Précédent
             </button>
             <button
@@ -227,12 +367,13 @@ export function ProductsListClient({
                 setCurrentPage((page) => Math.min(totalPages, page + 1))
               }
               disabled={currentPage === totalPages}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-40"
+              className="btn btn-secondary"
             >
               Suivant
+              <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
-        </div>
+        </nav>
       ) : null}
     </div>
   );

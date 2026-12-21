@@ -1,9 +1,31 @@
-import { ProductsListClient } from "@/components/ProductsListClient";
+import type { Metadata } from "next";
+import { PageHeader } from "@/components/PageHeader";
+import {
+  ProductsListClient,
+  type StatusFilter,
+} from "@/components/ProductsListClient";
 import { canManageProducts, getProfile } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import type { LocationRow, ProductWithLocation } from "@/types";
 
-export default async function ProductsPage() {
+export const metadata: Metadata = {
+  title: "Produits",
+};
+
+const validStatuses: StatusFilter[] = [
+  "all",
+  "expired",
+  "out",
+  "low",
+  "ok",
+  "soon",
+];
+
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams?: { statut?: string; emplacement?: string };
+}) {
   const supabase = createSupabaseServerClient();
   const [profile, productsResult, locationsResult] = await Promise.all([
     getProfile(),
@@ -19,21 +41,33 @@ export default async function ProductsPage() {
 
   const products = (productsResult.data ?? []) as ProductWithLocation[];
   const locations = (locationsResult.data ?? []) as LocationRow[];
+  const initialStatus = validStatuses.includes(
+    searchParams?.statut as StatusFilter,
+  )
+    ? (searchParams?.statut as StatusFilter)
+    : "all";
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-6 py-8">
-      <div>
-        <h1 className="font-heading text-3xl font-semibold text-primary">Produits</h1>
-        <p className="mt-2 text-slate-600">Catalogue des réactifs et consommables du laboratoire.</p>
-      </div>
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <PageHeader
+        title="Produits"
+        description="Catalogue des réactifs et consommables du laboratoire."
+      />
 
       {productsResult.error || locationsResult.error ? (
-        <div className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
-          Impossible de charger le catalogue.
-        </div>
+        <p role="alert" className="alert alert-error">
+          Impossible de charger le catalogue. Vérifiez votre connexion puis
+          rechargez la page.
+        </p>
       ) : null}
 
-      <ProductsListClient products={products} locations={locations} canCreate={canManageProducts(profile)} />
+      <ProductsListClient
+        products={products}
+        locations={locations}
+        canCreate={canManageProducts(profile)}
+        initialStatus={initialStatus}
+        initialLocationId={searchParams?.emplacement ?? "all"}
+      />
     </main>
   );
 }

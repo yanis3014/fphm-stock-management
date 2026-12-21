@@ -6,11 +6,14 @@ import { Html5Qrcode } from "html5-qrcode"; // Attention: On importe Html5Qrcode
 interface QRScannerProps {
   onScanSuccess: (text: string) => void;
   onScanError?: (err: unknown) => void;
+  /** Appelé quand la caméra ne peut pas démarrer (permission refusée, aucune caméra…). */
+  onCameraError?: (err: unknown) => void;
 }
 
 export default function QRScanner({
   onScanSuccess,
   onScanError,
+  onCameraError,
 }: QRScannerProps) {
   const reactId = useId();
   const readerId = `qr-reader-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -54,6 +57,9 @@ export default function QRScanner({
         );
       } catch (err) {
         console.error("Erreur au lancement de la caméra :", err);
+        if (isActive) {
+          onCameraError?.(err);
+        }
       }
     };
 
@@ -73,18 +79,25 @@ export default function QRScanner({
         html5QrCode.clear();
       }
     };
-  }, [onScanError, onScanSuccess, readerId]);
+  }, [onCameraError, onScanError, onScanSuccess, readerId]);
 
   return (
-    <div className="qr-scanner-shell relative overflow-hidden rounded-3xl border border-white/20 bg-slate-950 shadow-2xl">
+    <div
+      role="region"
+      aria-label="Caméra de lecture des QR codes"
+      className="qr-scanner-shell relative overflow-hidden rounded-3xl bg-slate-950"
+    >
       <div
         id={readerId}
         className="min-h-[320px] text-slate-100 md:min-h-[520px]"
       />
 
       {/* Ton calque visuel (le carré en pointillé cyan) */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-10">
-        <div className="h-60 w-60 animate-pulse rounded-3xl border-4 border-dashed border-cyan-300/95 shadow-[0_0_0_9999px_rgba(15,23,42,0.30)] md:h-80 md:w-80" />
+      <div
+        className="pointer-events-none absolute inset-0 flex items-center justify-center p-10"
+        aria-hidden="true"
+      >
+        <div className="h-60 w-60 rounded-3xl border-4 border-white shadow-[0_0_0_9999px_rgba(15,23,42,0.35)] md:h-80 md:w-80" />
       </div>
 
       {/* Le CSS est beaucoup plus court car Html5Qrcode n'injecte pas d'interface indésirable */}
