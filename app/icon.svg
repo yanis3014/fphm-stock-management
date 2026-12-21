@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0B5D55"/>
+  <!-- fiole d'Erlenmeyer -->
+  <path d="M212 112h88v22h-12v82l78 128c16 26-2 58-32 58H178c-30 0-48-32-32-58l78-128v-82h-12z" fill="#fff"/>
+  <path d="M168 330h176l36 60c8 14-2 28-18 28H150c-16 0-26-14-18-28z" fill="#0F9E8F"/>
+  <!-- repères QR -->
+  <rect x="222" y="346" width="28" height="28" rx="6" fill="#fff"/>
+  <rect x="262" y="346" width="28" height="28" rx="6" fill="#fff" opacity=".55"/>
+  <rect x="222" y="384" width="28" height="22" rx="6" fill="#fff" opacity=".55"/>
+  <rect x="262" y="384" width="28" height="22" rx="6" fill="#fff"/>
+</svg>
