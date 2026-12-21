@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CameraOff, ChevronRight, Search } from "lucide-react";
+import { CameraOff, ChevronRight, History, Search } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { supabase } from "@/lib/supabase-client";
 
@@ -18,6 +18,32 @@ type ProductSearchResult = {
   quantite: number | null;
   unite: string | null;
 };
+
+const RECENT_KEY = "labo-stock-recent-scans";
+const RECENT_MAX = 5;
+
+type RecentProduct = { id: string; designation: string };
+
+function readRecentIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string").slice(0, RECENT_MAX)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberProduct(productId: string) {
+  try {
+    const next = [productId, ...readRecentIds().filter((id) => id !== productId)].slice(0, RECENT_MAX);
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // Stockage indisponible : la liste des récents est un confort, pas une nécessité.
+  }
+}
 
 function resolveQrDestination(text: string) {
   const trimmed = text.trim();
@@ -60,6 +86,26 @@ export default function ScanPage() {
   const [isSearching, setIsSearching] = useState(false);
   const [scanMessage, setScanMessage] = useState("Cadrez le QR code du produit ou de l'emplacement.");
 
+  const [recent, setRecent] = useState<RecentProduct[]>([]);
+
+  useEffect(() => {
+    const ids = readRecentIds();
+    if (ids.length === 0) return;
+    let cancelled = false;
+    supabase
+      .from("products")
+      .select("id, designation")
+      .in("id", ids)
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const byId = new Map(data.map((row) => [row.id as string, row as RecentProduct]));
+        setRecent(ids.map((id) => byId.get(id)).filter((r): r is RecentProduct => Boolean(r)));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleCameraError = useCallback(() => setCameraError(true), []);
 
   const handleScanSuccess = useCallback(
@@ -75,6 +121,8 @@ export default function ScanPage() {
       if (destination) {
         lockUntilRef.current = now + 2500;
         setScanMessage("QR code reconnu, ouverture…");
+        const productId = destination.startsWith("/products/") ? destination.split("/")[2] : null;
+        if (productId) rememberProduct(productId);
         router.push(destination);
         return;
       }
@@ -209,7 +257,10 @@ export default function ScanPage() {
               <li key={product.id}>
                 <button
                   type="button"
-                  onClick={() => router.push(`/products/${product.id}`)}
+                  onClick={() => {
+                    rememberProduct(product.id);
+                    router.push(`/products/${product.id}`);
+                  }}
                   className="btn-reset flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted"
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -229,6 +280,32 @@ export default function ScanPage() {
           </ul>
         ) : null}
       </section>
+
+      {recent.length > 0 ? (
+        <section aria-labelledby="recents-titre" className="card space-y-3">
+          <h2
+            id="recents-titre"
+            className="flex items-center gap-2 font-heading text-xl font-bold"
+          >
+            <History className="h-5 w-5 text-accent" aria-hidden="true" />
+            Scannés récemment
+          </h2>
+          <ul className="divide-y divide-border">
+            {recent.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => router.push(`/products/${item.id}`)}
+                  className="btn-reset flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left font-semibold hover:text-primary"
+                >
+                  <span>{item.designation}</span>
+                  <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </main>
   );
 }

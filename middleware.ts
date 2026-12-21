@@ -27,6 +27,10 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   const isAuthRoute = pathname.startsWith("/auth/");
+  // Le cron Vercel (keep-alive) n'a pas de session : il doit passer sans redirection.
+  if (pathname === "/api/keep-alive") {
+    return response;
+  }
 
   if (!session && !isAuthRoute) {
     const redirectUrl = request.nextUrl.clone();
