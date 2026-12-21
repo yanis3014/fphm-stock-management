@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Roboto_Mono, Space_Grotesk } from "next/font/google";
 import { AppShell } from "@/components/AppShell";
+import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { InactivityGuard } from "@/components/InactivityGuard";
 import { getProfile, getUser } from "@/lib/supabase";
 import "./globals.css";
@@ -27,6 +28,8 @@ export const metadata: Metadata = {
   },
   description:
     "Application de gestion de stock pour laboratoire pharmaceutique.",
+  applicationName: "Labo Stock",
+  appleWebApp: { capable: true, title: "Labo Stock", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -68,6 +71,7 @@ export default async function RootLayout({
             {children}
           </div>
         )}
+        <ServiceWorkerRegister />
         {user ? <InactivityGuard /> : null}
       </body>
     </html>
