@@ -1,27 +1,35 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import {
-  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
-  Boxes,
   CalendarClock,
+  ChevronRight,
   MapPin,
   PackageCheck,
+  PackageX,
+  Plus,
+  ScanLine,
+  TriangleAlert,
 } from "lucide-react";
+import { PageHeader } from "@/components/PageHeader";
 import { ProductStatusBadge } from "@/components/ProductStatusBadge";
 import {
   addDaysIso,
   getProductStatus,
   getTodayIso,
   isExpiringSoon,
-  productStatusLabels,
   toNumber,
   type ProductStatus,
 } from "@/lib/products/status";
-import { createServerComponentClient } from "@/lib/supabase";
+import { createServerComponentClient, getProfile } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = {
+  title: "Tableau de bord",
+};
 
 type ProductRow = {
   id: string;
@@ -42,7 +50,7 @@ type LocationRow = {
 type MovementRow = {
   id: string;
   user_name: string | null;
-  user_role: string | null; // ← ajouté
+  user_role: string | null;
   type: "entree" | "sortie" | string;
   quantite: number | string | null;
   created_at: string;
@@ -64,17 +72,17 @@ function formatDate(dateIso: string | null) {
 }
 
 function formatDateTime(dateIso: string) {
-  return format(new Date(dateIso), "dd MMM yyyy à HH:mm", { locale: fr });
+  return format(new Date(dateIso), "d MMM 'à' HH:mm", { locale: fr });
 }
 
-function movementLabel(type: string) {
-  return type === "entree" ? "Entrée" : "Sortie";
+function daysBetween(fromIso: string, toIso: string) {
+  const from = new Date(`${fromIso}T00:00:00Z`).getTime();
+  const to = new Date(`${toIso}T00:00:00Z`).getTime();
+  return Math.round((to - from) / 86_400_000);
 }
 
-function movementTone(type: string) {
-  return type === "entree"
-    ? "bg-emerald-50 text-emerald-700"
-    : "bg-red-50 text-red-700";
+function plural(count: number, one: string, many: string) {
+  return count > 1 ? many : one;
 }
 
 function getMovementProductName(products: MovementRow["products"]) {
@@ -87,19 +95,35 @@ function getMovementProductName(products: MovementRow["products"]) {
 
 function quantityLabel(product: ProductRow) {
   const unit = product.unite ? ` ${product.unite}` : "";
-  return `${toNumber(product.quantite)}${unit}`;
+  return `${toNumber(product.quantite).toLocaleString("fr-FR")}${unit}`;
 }
 
-function alertReason(
-  product: ProductRow,
-  status: ProductStatus,
-  bucket: "expired" | "soon" | "stock",
-) {
-  if (bucket === "soon") {
-    return `Péremption le ${formatDate(product.date_peremption)}`;
+function capitalize(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+type AlertItem = ProductRow & {
+  status: ProductStatus;
+  expiringSoon: boolean;
+};
+
+function expiryLabel(product: AlertItem, todayIso: string) {
+  if (!product.date_peremption) {
+    return null;
   }
 
-  return productStatusLabels[status];
+  const days = daysBetween(todayIso, product.date_peremption);
+
+  if (days < 0) {
+    const late = Math.abs(days);
+    return `Périmé depuis ${late} ${plural(late, "jour", "jours")}`;
+  }
+
+  if (days === 0) {
+    return "Expire aujourd'hui";
+  }
+
+  return `Expire dans ${days} ${plural(days, "jour", "jours")}`;
 }
 
 export default async function DashboardPage() {
@@ -107,21 +131,23 @@ export default async function DashboardPage() {
   const todayIso = getTodayIso();
   const inThirtyDaysIso = addDaysIso(todayIso, 30);
 
-  const [productsResult, locationsResult, movementsResult] = await Promise.all([
-    supabase
-      .from("products")
-      .select(
-        "id, designation, quantite, unite, seuil_alerte, date_peremption, location_id",
-      ),
-    supabase.from("locations").select("id, name, type").order("name"),
-    supabase
-      .from("movements")
-      .select(
-        "id, user_name, user_role, type, quantite, created_at, products(designation)",
-      )
-      .order("created_at", { ascending: false })
-      .limit(10),
-  ]);
+  const [productsResult, locationsResult, movementsResult, profile] =
+    await Promise.all([
+      supabase
+        .from("products")
+        .select(
+          "id, designation, quantite, unite, seuil_alerte, date_peremption, location_id",
+        ),
+      supabase.from("locations").select("id, name, type").order("name"),
+      supabase
+        .from("movements")
+        .select(
+          "id, user_name, user_role, type, quantite, created_at, products(designation)",
+        )
+        .order("created_at", { ascending: false })
+        .limit(10),
+      getProfile(),
+    ]);
 
   if (productsResult.error) {
     throw new Error(productsResult.error.message);
@@ -138,45 +164,26 @@ export default async function DashboardPage() {
   const products = (productsResult.data ?? []) as ProductRow[];
   const locations = (locationsResult.data ?? []) as LocationRow[];
   const movements = (movementsResult.data ?? []) as unknown as MovementRow[];
+  const locationNames = new Map(locations.map((l) => [l.id, l.name]));
 
-  const productsWithStatus = products.map((product) => ({
+  const productsWithStatus: AlertItem[] = products.map((product) => ({
     ...product,
     status: getProductStatus(product, todayIso),
     expiringSoon: isExpiringSoon(product, todayIso, inThirtyDaysIso),
   }));
 
-  const stats = [
-    {
-      label: "Produits en stock",
-      value: productsWithStatus.filter(
-        (product) => toNumber(product.quantite) > 0,
-      ).length,
-      icon: PackageCheck,
-      tone: "bg-emerald-50 text-emerald-700 ring-emerald-100",
-    },
-    {
-      label: "Rupture",
-      value: productsWithStatus.filter(
-        (product) => toNumber(product.quantite) <= 0,
-      ).length,
-      icon: Boxes,
-      tone: "bg-red-50 text-red-700 ring-red-100",
-    },
-    {
-      label: "Sous seuil d'alerte",
-      value: productsWithStatus.filter((product) => product.status === "low")
-        .length,
-      icon: AlertTriangle,
-      tone: "bg-orange-50 text-orange-700 ring-orange-100",
-    },
-    {
-      label: "Périmant dans 30j",
-      value: productsWithStatus.filter((product) => product.expiringSoon)
-        .length,
-      icon: CalendarClock,
-      tone: "bg-sky-50 text-sky-700 ring-sky-100",
-    },
-  ];
+  const inStockCount = productsWithStatus.filter(
+    (product) => toNumber(product.quantite) > 0,
+  ).length;
+  const outCount = productsWithStatus.filter(
+    (product) => toNumber(product.quantite) <= 0,
+  ).length;
+  const lowCount = productsWithStatus.filter(
+    (product) => product.status === "low",
+  ).length;
+  const soonCount = productsWithStatus.filter(
+    (product) => product.expiringSoon,
+  ).length;
 
   const expiredAlerts = productsWithStatus.filter(
     (product) => product.status === "expired",
@@ -191,27 +198,62 @@ export default async function DashboardPage() {
       (product.status === "out" || product.status === "low"),
   );
 
+  const alertTotal =
+    expiredAlerts.length + soonAlerts.length + stockAlerts.length;
+
+  const stats = [
+    {
+      label: "Produits en stock",
+      value: inStockCount,
+      hint: "Voir tout le catalogue",
+      href: "/products",
+      icon: PackageCheck,
+      tone: "text-emerald-900 bg-emerald-100",
+    },
+    {
+      label: "En rupture",
+      value: outCount,
+      hint: "À recommander",
+      href: "/products?statut=out",
+      icon: PackageX,
+      tone: "text-red-900 bg-red-100",
+    },
+    {
+      label: "Stock faible",
+      value: lowCount,
+      hint: "Sous le seuil d'alerte",
+      href: "/products?statut=low",
+      icon: TriangleAlert,
+      tone: "text-amber-950 bg-amber-100",
+    },
+    {
+      label: "Expirent sous 30 jours",
+      value: soonCount,
+      hint: "À utiliser en priorité",
+      href: "/products?statut=soon",
+      icon: CalendarClock,
+      tone: "text-orange-950 bg-orange-100",
+    },
+  ];
+
   const alertSections = [
     {
+      id: "perimes",
       title: "Périmés",
-      bucket: "expired" as const,
-      products: expiredAlerts,
-      className: "border-red-200 bg-red-50",
-      titleClassName: "text-red-800",
+      items: expiredAlerts,
+      href: "/products?statut=expired",
     },
     {
-      title: "Expire < 30j",
-      bucket: "soon" as const,
-      products: soonAlerts,
-      className: "border-orange-200 bg-orange-50",
-      titleClassName: "text-orange-800",
+      id: "ruptures",
+      title: "Rupture ou stock faible",
+      items: stockAlerts,
+      href: "/products?statut=out",
     },
     {
-      title: "Rupture ou sous seuil",
-      bucket: "stock" as const,
-      products: stockAlerts,
-      className: "border-amber-200 bg-amber-50",
-      titleClassName: "text-amber-800",
+      id: "expirations",
+      title: "Expirent sous 30 jours",
+      items: soonAlerts,
+      href: "/products?statut=soon",
     },
   ];
 
@@ -236,237 +278,258 @@ export default async function DashboardPage() {
     }
   });
 
-  return (
-    <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="space-y-2">
-        <p className="text-sm font-medium uppercase tracking-wide text-accent">
-          Pilotage du stock
-        </p>
-        <h1 className="font-heading text-3xl font-semibold text-primary">
-          Dashboard
-        </h1>
-        <p className="max-w-2xl text-sm text-slate-600">
-          Vue priorisée des niveaux de stock, péremptions et mouvements récents
-          du laboratoire.
-        </p>
-      </div>
+  const firstName = profile?.full_name?.trim().split(/\s+/)[0];
+  const today = capitalize(format(new Date(), "EEEE d MMMM yyyy", { locale: fr }));
 
-      <section
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-        aria-label="Indicateurs principaux"
-      >
-        {stats.map(({ label, value, icon: Icon, tone }) => (
-          <article
-            key={label}
-            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-medium text-slate-500">{label}</p>
-                <p className="mt-3 text-3xl font-semibold text-slate-950">
-                  {value}
-                </p>
-              </div>
-              <span className={cn("rounded-xl p-3 ring-1", tone)}>
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-            </div>
-          </article>
-        ))}
+  return (
+    <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <PageHeader
+        eyebrow={today}
+        title={firstName ? `Bonjour ${firstName}` : "Tableau de bord"}
+        description={
+          alertTotal > 0
+            ? `${alertTotal} ${plural(alertTotal, "produit demande", "produits demandent")} votre attention aujourd'hui.`
+            : "Tout est en ordre : aucun produit à traiter aujourd'hui."
+        }
+        actions={
+          <>
+            <Link href="/scan" className="btn btn-secondary">
+              <ScanLine className="h-5 w-5" aria-hidden="true" />
+              Entrée / Sortie
+            </Link>
+            <Link href="/products/new" className="btn btn-primary">
+              <Plus className="h-5 w-5" aria-hidden="true" />
+              Nouveau produit
+            </Link>
+          </>
+        }
+      />
+
+      <section aria-labelledby="indicateurs">
+        <h2 id="indicateurs" className="sr-only">
+          Indicateurs principaux
+        </h2>
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {stats.map(({ label, value, hint, href, icon: Icon, tone }) => (
+            <li key={label}>
+              <Link
+                href={href}
+                className="card flex h-full items-start justify-between gap-4 transition-shadow hover:shadow-md"
+              >
+                <span className="flex flex-col gap-1">
+                  <span className="text-sm font-semibold text-muted-foreground">
+                    {label}
+                  </span>
+                  <span className="font-heading text-4xl font-bold">
+                    {value}
+                  </span>
+                  <span className="text-sm text-muted-foreground">{hint}</span>
+                </span>
+                <span
+                  className={cn(
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
+                    tone,
+                  )}
+                >
+                  <Icon className="h-6 w-6" aria-hidden="true" />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      <section className="space-y-4" aria-labelledby="alertes-prioritaires">
-        <div className="flex items-center justify-between gap-4">
+      <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
+        <section
+          className="card space-y-6"
+          aria-labelledby="alertes-prioritaires"
+        >
           <div>
             <h2
               id="alertes-prioritaires"
-              className="font-heading text-2xl font-semibold text-primary"
+              className="font-heading text-2xl font-bold"
             >
-              Alertes prioritaires
+              À traiter en priorité
             </h2>
-            <p className="text-sm text-slate-600">
-              Les produits sont classés par urgence sans doublon.
+            <p className="text-sm text-muted-foreground">
+              Chaque produit n&apos;apparaît qu&apos;une seule fois, classé par
+              urgence.
             </p>
           </div>
-        </div>
-        <div className="grid gap-4 lg:grid-cols-3">
-          {alertSections.map((section) => (
-            <article
-              key={section.title}
-              className={cn("rounded-2xl border p-4", section.className)}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <h3
-                  className={cn(
-                    "font-heading text-lg font-semibold",
-                    section.titleClassName,
-                  )}
-                >
-                  {section.title}
-                </h3>
-                <span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                  {section.products.length}
-                </span>
-              </div>
-              <div className="mt-4 space-y-3">
-                {section.products.length > 0 ? (
-                  section.products.slice(0, 6).map((product) => (
-                    <Link
-                      key={product.id}
-                      href={`/products/${product.id}`}
-                      className="block rounded-xl border border-white/70 bg-white/85 p-4 shadow-sm transition hover:-translate-y-0.5 hover:bg-white hover:shadow-md"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="font-medium text-slate-950">
-                            {product.designation}
-                          </p>
-                          <p className="mt-1 text-sm text-slate-600">
-                            {quantityLabel(product)} ·{" "}
-                            {alertReason(
-                              product,
-                              product.status,
-                              section.bucket,
-                            )}
-                          </p>
-                        </div>
-                        <ProductStatusBadge status={product.status} />
-                      </div>
-                    </Link>
-                  ))
-                ) : (
-                  <p className="rounded-xl border border-white/70 bg-white/70 p-4 text-sm text-slate-600">
-                    Aucune alerte dans cette catégorie.
-                  </p>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
 
-      <section className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="font-heading text-2xl font-semibold text-primary">
-                Mouvements récents
-              </h2>
-              <p className="text-sm text-slate-600">
-                Les 10 dernières entrées et sorties enregistrées.
-              </p>
-            </div>
-          </div>
-          <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
-            <div className="hidden grid-cols-[1.5fr_0.8fr_0.7fr_1fr_1fr] bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 md:grid">
-              <span>Produit</span>
-              <span>Type</span>
-              <span>Quantité</span>
-              <span>Utilisateur</span>
-              <span>Date</span>
-            </div>
-            <div className="divide-y divide-slate-200">
-              {movements.length > 0 ? (
-                movements.map((movement) => {
+          {alertTotal === 0 ? (
+            <p className="alert alert-success" role="status">
+              Aucune alerte en cours. Beau travail !
+            </p>
+          ) : null}
+
+          {alertSections
+            .filter((section) => section.items.length > 0)
+            .map((section) => (
+              <div key={section.id} className="space-y-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="text-base font-bold">
+                    {section.title}{" "}
+                    <span className="font-semibold text-muted-foreground">
+                      ({section.items.length})
+                    </span>
+                  </h3>
+                  {section.items.length > 5 ? (
+                    <Link
+                      href={section.href}
+                      className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                    >
+                      Voir les {section.items.length}
+                      <span className="sr-only"> produits : {section.title}</span>
+                    </Link>
+                  ) : null}
+                </div>
+                <ul className="divide-y divide-border rounded-xl border border-border">
+                  {section.items.slice(0, 5).map((product) => (
+                    <li key={product.id}>
+                      <Link
+                        href={`/products/${product.id}`}
+                        className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted"
+                      >
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="font-semibold">
+                            {product.designation}
+                          </span>
+                          <span className="text-sm text-muted-foreground">
+                            {product.location_id
+                              ? (locationNames.get(product.location_id) ??
+                                "Sans emplacement")
+                              : "Sans emplacement"}{" "}
+                            · {quantityLabel(product)}
+                          </span>
+                        </span>
+                        <ProductStatusBadge
+                          status={product.status}
+                          label={
+                            section.id === "expirations" ||
+                            section.id === "perimes"
+                              ? (expiryLabel(product, todayIso) ?? undefined)
+                              : undefined
+                          }
+                        />
+                        <ChevronRight
+                          className="hidden h-5 w-5 shrink-0 text-muted-foreground sm:block"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+        </section>
+
+        <div className="space-y-6">
+          <section className="card space-y-3" aria-labelledby="mouvements">
+            <h2 id="mouvements" className="font-heading text-2xl font-bold">
+              Derniers mouvements
+            </h2>
+            {movements.length > 0 ? (
+              <ul className="divide-y divide-border">
+                {movements.map((movement) => {
                   const isEntry = movement.type === "entree";
+                  const Icon = isEntry ? ArrowUpRight : ArrowDownRight;
 
                   return (
-                    <div
+                    <li
                       key={movement.id}
-                      className="grid gap-3 p-4 text-sm md:grid-cols-[1.5fr_0.8fr_0.7fr_1fr_1fr] md:items-center"
+                      className="flex items-center gap-3 py-3"
                     >
-                      <div>
-                        <p className="font-medium text-slate-950">
-                          {getMovementProductName(movement.products)}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500 md:hidden">
-                          {formatDateTime(movement.created_at)}
-                        </p>
-                      </div>
                       <span
                         className={cn(
-                          "inline-flex w-fit items-center rounded-full px-2.5 py-1 text-xs font-semibold",
-                          movementTone(movement.type),
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+                          isEntry
+                            ? "bg-emerald-100 text-emerald-900"
+                            : "bg-orange-100 text-orange-950",
                         )}
                       >
-                        {isEntry ? (
-                          <ArrowUpRight className="mr-1 h-3.5 w-3.5" />
-                        ) : (
-                          <ArrowDownRight className="mr-1 h-3.5 w-3.5" />
-                        )}
-                        {movementLabel(movement.type)}
+                        <Icon className="h-5 w-5" aria-hidden="true" />
                       </span>
-                      <p className="font-medium text-slate-900">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-semibold">
+                          {getMovementProductName(movement.products)}
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          {movement.user_name ?? "Utilisateur inconnu"} ·{" "}
+                          <time dateTime={movement.created_at}>
+                            {formatDateTime(movement.created_at)}
+                          </time>
+                        </span>
+                      </span>
+                      <span className="text-right text-sm font-bold">
+                        <span className="sr-only">
+                          {isEntry ? "Entrée de " : "Sortie de "}
+                        </span>
                         {isEntry ? "+" : "-"}
-                        {toNumber(movement.quantite)}
-                      </p>
-                      <p className="text-slate-600">
-                        {movement.user_name ?? "Utilisateur inconnu"}
-                        {movement.user_role ? ` · ${movement.user_role}` : ""}
-                      </p>
-                      <p className="hidden text-slate-600 md:block">
-                        {formatDateTime(movement.created_at)}
-                      </p>
-                    </div>
+                        {toNumber(movement.quantite).toLocaleString("fr-FR")}
+                      </span>
+                    </li>
                   );
-                })
-              ) : (
-                <p className="p-4 text-sm text-slate-600">
-                  Aucun mouvement récent.
-                </p>
-              )}
-            </div>
-          </div>
-        </article>
-
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div>
-            <h2 className="font-heading text-2xl font-semibold text-primary">
-              Stock par emplacement
-            </h2>
-            <p className="text-sm text-slate-600">
-              Nombre de produits et alertes par zone.
-            </p>
-          </div>
-          <div className="mt-5 space-y-3">
-            {locations.length > 0 ? (
-              locations.map((location) => (
-                <Link
-                  key={location.id}
-                  href={`/location/${location.id}`}
-                  className="flex min-h-16 items-center justify-between gap-4 rounded-xl border border-slate-200 p-4 transition hover:border-accent hover:bg-sky-50/40"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="rounded-lg bg-sky-50 p-2 text-accent">
-                      <MapPin className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <div>
-                      <p className="font-medium text-slate-950">
-                        {location.name}
-                      </p>
-                      <p className="text-xs capitalize text-slate-500">
-                        {location.type ?? "autre"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right text-sm">
-                    <p className="font-semibold text-slate-950">
-                      {productCountByLocation.get(location.id) ?? 0} produits
-                    </p>
-                    <p className="text-red-700">
-                      {alertCountByLocation.get(location.id) ?? 0} alertes
-                    </p>
-                  </div>
-                </Link>
-              ))
+                })}
+              </ul>
             ) : (
-              <p className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">
+              <p className="text-sm text-muted-foreground">
+                Aucun mouvement récent.
+              </p>
+            )}
+          </section>
+
+          <section className="card space-y-3" aria-labelledby="emplacements">
+            <h2 id="emplacements" className="font-heading text-2xl font-bold">
+              Par emplacement
+            </h2>
+            {locations.length > 0 ? (
+              <ul className="space-y-1">
+                {locations.map((location) => {
+                  const alerts = alertCountByLocation.get(location.id) ?? 0;
+
+                  return (
+                    <li key={location.id}>
+                      <Link
+                        href={`/location/${location.id}`}
+                        className="flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-muted"
+                      >
+                        <MapPin
+                          className="h-5 w-5 shrink-0 text-accent"
+                          aria-hidden="true"
+                        />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="font-semibold">{location.name}</span>
+                          <span className="text-sm text-muted-foreground">
+                            {productCountByLocation.get(location.id) ?? 0}{" "}
+                            produits
+                          </span>
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-full px-3 py-1 text-sm font-semibold",
+                            alerts > 0
+                              ? "bg-amber-100 text-amber-950"
+                              : "bg-emerald-100 text-emerald-900",
+                          )}
+                        >
+                          {alerts > 0
+                            ? `${alerts} ${plural(alerts, "alerte", "alertes")}`
+                            : "Aucune alerte"}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">
                 Aucun emplacement configuré.
               </p>
             )}
-          </div>
-        </article>
-      </section>
+          </section>
+        </div>
+      </div>
     </main>
   );
 }

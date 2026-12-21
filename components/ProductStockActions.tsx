@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { StockMovementForm } from "@/components/StockMovementForm";
-import { useMediaQuery } from "@/lib/useMediaQuery";
 
 type MovementType = "entree" | "sortie";
 
@@ -17,44 +16,51 @@ type ProductStockActionsProps = {
 };
 
 export function ProductStockActions({ product }: ProductStockActionsProps) {
-  const isMobile = useMediaQuery("(max-width: 768px)");
   const [open, setOpen] = useState(false);
   const [defaultType, setDefaultType] = useState<MovementType>("sortie");
+  const lastTrigger = useRef<HTMLButtonElement | null>(null);
 
-  const openForm = (type: MovementType) => {
+  const openForm = (type: MovementType, trigger: HTMLButtonElement) => {
+    lastTrigger.current = trigger;
     setDefaultType(type);
     setOpen(true);
   };
 
+  // Rend le focus au bouton qui a ouvert la fenêtre, pour ne pas perdre le lecteur d'écran ou le clavier.
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) {
+      window.setTimeout(() => lastTrigger.current?.focus(), 0);
+    }
+  };
+
   return (
     <>
-      <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="grid grid-cols-2 gap-3">
         <button
           type="button"
-          onClick={() => openForm("sortie")}
-          className={`inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 font-semibold text-white shadow-sm transition hover:bg-red-700 ${
-            isMobile ? "min-h-24 flex-col px-5 py-4 text-lg" : "px-5 py-3 text-sm"
-          }`}
+          onClick={(event) => openForm("entree", event.currentTarget)}
+          className="btn btn-primary btn-lg"
         >
-          <ArrowDown className={isMobile ? "h-6 w-6" : "h-4 w-4"} />
-          📤 Sortie
+          <ArrowUp className="h-6 w-6" aria-hidden="true" />
+          Entrée
+          <span className="sr-only"> de stock</span>
         </button>
         <button
           type="button"
-          onClick={() => openForm("entree")}
-          className={`inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 font-semibold text-white shadow-sm transition hover:bg-emerald-700 ${
-            isMobile ? "min-h-24 flex-col px-5 py-4 text-lg" : "px-5 py-3 text-sm"
-          }`}
+          onClick={(event) => openForm("sortie", event.currentTarget)}
+          className="btn btn-lg border-2 border-primary bg-white text-primary hover:bg-secondary"
         >
-          <ArrowUp className={isMobile ? "h-6 w-6" : "h-4 w-4"} />
-          📥 Entrée
+          <ArrowDown className="h-6 w-6" aria-hidden="true" />
+          Sortie
+          <span className="sr-only"> de stock</span>
         </button>
       </div>
 
       <StockMovementForm
         product={product}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={handleOpenChange}
         defaultType={defaultType}
       />
     </>

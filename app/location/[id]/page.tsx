@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Boxes, CalendarDays, MapPin, Package } from "lucide-react";
@@ -41,6 +42,10 @@ function quantityLabel(product: ProductRow) {
   return `${toNumber(product.quantite)}${unit}`;
 }
 
+export const metadata: Metadata = {
+  title: "Emplacement",
+};
+
 export default async function LocationPage({ params }: { params: { id: string } }) {
   const supabase = createServerComponentClient();
   const todayIso = getTodayIso();
@@ -78,24 +83,24 @@ export default async function LocationPage({ params }: { params: { id: string } 
   const alertCount = products.filter((product) => product.status !== "ok").length;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <Link
         href="/dashboard"
-        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:border-accent hover:text-primary"
+        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary underline-offset-4 hover:underline"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Retour au dashboard
+        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+        Retour au tableau de bord
       </Link>
 
-      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <section className="card">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-3">
-            <span className="inline-flex w-fit items-center gap-2 rounded-full bg-sky-50 px-3 py-1 text-sm font-semibold capitalize text-accent">
+            <span className="inline-flex w-fit items-center gap-2 rounded-full bg-secondary px-3 py-1 text-sm font-semibold capitalize text-primary">
               <MapPin className="h-4 w-4" aria-hidden="true" />
               {location.type ?? "autre"}
             </span>
             <div>
-              <h1 className="font-heading text-3xl font-semibold text-primary">{location.name}</h1>
+              <h1 className="font-heading text-3xl font-bold tracking-tight">{location.name}</h1>
               <p className="mt-2 max-w-2xl text-sm text-slate-600">
                 {location.description ?? "Vue détaillée des produits stockés à cet emplacement."}
               </p>
@@ -106,9 +111,9 @@ export default async function LocationPage({ params }: { params: { id: string } 
               <p className="text-sm text-slate-500">Produits</p>
               <p className="mt-2 text-2xl font-semibold text-slate-950">{products.length}</p>
             </div>
-            <div className="rounded-2xl border border-red-100 bg-red-50 p-4">
-              <p className="text-sm text-red-700">Alertes</p>
-              <p className="mt-2 text-2xl font-semibold text-red-800">{alertCount}</p>
+            <div className="rounded-2xl border border-amber-300 bg-amber-100 p-4">
+              <p className="text-sm text-amber-950">Alertes</p>
+              <p className="mt-2 text-2xl font-bold text-amber-950">{alertCount}</p>
             </div>
           </div>
         </div>
@@ -116,7 +121,7 @@ export default async function LocationPage({ params }: { params: { id: string } 
 
       <section className="space-y-4" aria-labelledby="produits-emplacement">
         <div>
-          <h2 id="produits-emplacement" className="font-heading text-2xl font-semibold text-primary">
+          <h2 id="produits-emplacement" className="font-heading text-2xl font-bold">
             Produits stockés
           </h2>
           <p className="text-sm text-slate-600">Chaque ligne ouvre la fiche produit correspondante.</p>
@@ -128,7 +133,7 @@ export default async function LocationPage({ params }: { params: { id: string } 
               <Link
                 key={product.id}
                 href={`/products/${product.id}`}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-accent hover:bg-sky-50/40 hover:shadow-md"
+                className="rounded-2xl border border-border bg-white p-4 transition hover:bg-muted"
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 space-y-2">

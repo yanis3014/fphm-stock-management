@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase-client";
 import type { LocationRow, ProductWithLocation } from "@/types";
 
@@ -108,12 +107,16 @@ export function ProductForm({ locations, product }: ProductFormProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+      className="card space-y-6"
     >
+      <p className="text-sm text-muted-foreground">
+        Les champs marqués d&apos;une étoile (*) sont obligatoires.
+      </p>
+
       {error ? (
-        <div className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className="alert alert-error">
           {error}
-        </div>
+        </p>
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -277,10 +280,11 @@ export function ProductForm({ locations, product }: ProductFormProps) {
         />
       </label>
 
-      <Button
+      <button
         type="submit"
         disabled={isSubmitting}
-        className="bg-primary text-white hover:bg-primary/90"
+        aria-busy={isSubmitting}
+        className="btn btn-primary btn-lg"
       >
         {isSubmitting
           ? isEditMode
@@ -289,7 +293,7 @@ export function ProductForm({ locations, product }: ProductFormProps) {
           : isEditMode
             ? "Enregistrer les modifications"
             : "Créer le produit"}
-      </Button>
+      </button>
     </form>
   );
 }

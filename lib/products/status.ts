@@ -10,16 +10,16 @@ export const productStatusLabels: Record<ProductStatus, string> = {
   expired: "Périmé",
   out: "Rupture",
   low: "Stock faible",
-  ok: "OK",
+  ok: "En stock",
 };
 
 export const PRODUCT_STATUS_LABELS = productStatusLabels;
 
 export const PRODUCT_STATUS_CLASSES: Record<ProductStatus, string> = {
-  expired: "bg-red-100 text-red-700 ring-red-200",
-  out: "bg-red-100 text-red-700 ring-red-200",
-  low: "bg-orange-100 text-orange-700 ring-orange-200",
-  ok: "bg-emerald-100 text-emerald-700 ring-emerald-200",
+  expired: "bg-red-100 text-red-900 ring-red-300",
+  out: "bg-red-100 text-red-900 ring-red-300",
+  low: "bg-amber-100 text-amber-950 ring-amber-400",
+  ok: "bg-emerald-100 text-emerald-900 ring-emerald-300",
 };
 
 export function toNumber(value: number | string | null | undefined, fallback = 0) {
@@ -71,4 +71,31 @@ export function isExpiringSoon(product: ProductStatusInput, todayIso: string, li
       product.date_peremption >= todayIso &&
       product.date_peremption < limitIso,
   );
+}
+
+/** Nombre de jours entre deux dates ISO (négatif si la date cible est passée). */
+export function daysUntil(targetIso: string, fromIso: string = getTodayIso()) {
+  const from = new Date(`${fromIso}T00:00:00Z`).getTime();
+  const target = new Date(`${targetIso}T00:00:00Z`).getTime();
+  return Math.round((target - from) / 86_400_000);
+}
+
+/** Phrase lisible : "Périmé depuis 4 jours", "Expire dans 12 jours"… */
+export function describeExpiry(dateIso: string | null, fromIso: string = getTodayIso()) {
+  if (!dateIso) {
+    return null;
+  }
+
+  const days = daysUntil(dateIso, fromIso);
+  const unit = (count: number) => (count > 1 ? "jours" : "jour");
+
+  if (days < 0) {
+    return `Périmé depuis ${Math.abs(days)} ${unit(Math.abs(days))}`;
+  }
+
+  if (days === 0) {
+    return "Expire aujourd'hui";
+  }
+
+  return `Expire dans ${days} ${unit(days)}`;
 }

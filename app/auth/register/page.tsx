@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { FlaskConical } from "lucide-react";
+import { CircleAlert, CircleCheck } from "lucide-react";
+import { AuthLayout } from "@/components/AuthLayout";
+import { PasswordField } from "@/components/PasswordField";
 import { createClientComponentClient } from "@/lib/supabase-client";
 
 type RegisterRole = "enseignant" | "technicien";
@@ -51,7 +53,7 @@ export default function RegisterPage() {
         .eq("id", data.user.id);
 
       if (profileError) {
-        setError("Compte cree, mais le profil n'a pas pu etre mis a jour.");
+        setError("Compte créé, mais le profil n'a pas pu être mis à jour.");
         setIsLoading(false);
         return;
       }
@@ -61,99 +63,105 @@ export default function RegisterPage() {
       return;
     }
 
-    setMessage("Compte cree. Verifiez votre email pour confirmer l'inscription.");
+    setMessage("Compte créé. Vérifiez votre email pour confirmer l'inscription.");
     setIsLoading(false);
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[linear-gradient(135deg,var(--primary)_0%,#0f172a_55%,#020617_100%)] px-6 py-12">
-      <section className="w-full max-w-md rounded-3xl border border-white/20 bg-white/95 p-8 shadow-2xl shadow-slate-950/30">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
-            <FlaskConical className="h-7 w-7" aria-hidden="true" />
-          </div>
-          <h1 className="font-heading text-3xl font-semibold text-primary">Inscription</h1>
-          <p className="mt-2 text-sm text-slate-600">Creez un acces au stock laboratoire.</p>
+    <AuthLayout
+      title="Créer un compte"
+      subtitle="Demandez un accès au stock du laboratoire."
+    >
+      <form className="space-y-5" onSubmit={handleSubmit}>
+        <div>
+          <label htmlFor="full-name" className="field-label">
+            Nom complet
+          </label>
+          <input
+            id="full-name"
+            className="w-full"
+            type="text"
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+            autoComplete="name"
+            required
+          />
         </div>
 
-        <form className="space-y-4" onSubmit={handleSubmit}>
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            <span>Nom complet</span>
-            <input
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/20"
-              type="text"
-              value={fullName}
-              onChange={(event) => setFullName(event.target.value)}
-              autoComplete="name"
-              required
-            />
+        <div>
+          <label htmlFor="register-email" className="field-label">
+            Email professionnel
           </label>
+          <input
+            id="register-email"
+            className="w-full"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            autoComplete="email"
+            inputMode="email"
+            required
+          />
+        </div>
 
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            <span>Email professionnel</span>
-            <input
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/20"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="email"
-              required
-            />
+        <PasswordField
+          id="register-password"
+          label="Mot de passe"
+          value={password}
+          onChange={setPassword}
+          autoComplete="new-password"
+          minLength={6}
+          hint="6 caractères minimum."
+        />
+
+        <div>
+          <label htmlFor="register-role" className="field-label">
+            Votre rôle
           </label>
-
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            <span>Mot de passe</span>
-            <input
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/20"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="new-password"
-              minLength={6}
-              required
-            />
-          </label>
-
-          <label className="block space-y-2 text-sm font-medium text-slate-700">
-            <span>Role</span>
-            <select
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/20"
-              value={role}
-              onChange={(event) => setRole(event.target.value as RegisterRole)}
-            >
-              <option value="enseignant">Enseignant</option>
-              <option value="technicien">Technicien</option>
-            </select>
-          </label>
-
-          {error ? (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
-
-          {message ? (
-            <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-              {message}
-            </p>
-          ) : null}
-
-          <button
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-70"
-            type="submit"
-            disabled={isLoading}
+          <select
+            id="register-role"
+            className="w-full"
+            value={role}
+            onChange={(event) => setRole(event.target.value as RegisterRole)}
           >
-            {isLoading ? "Creation..." : "Creer un compte"}
-          </button>
-        </form>
+            <option value="enseignant">Enseignant</option>
+            <option value="technicien">Technicien</option>
+          </select>
+        </div>
 
-        <p className="mt-6 text-center text-sm text-slate-600">
-          Deja inscrit ?{" "}
-          <Link className="font-semibold text-primary hover:underline" href="/auth/login">
-            Se connecter
-          </Link>
-        </p>
-      </section>
-    </main>
+        {error ? (
+          <p role="alert" className="alert alert-error">
+            <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            {error}
+          </p>
+        ) : null}
+
+        {message ? (
+          <p role="status" className="alert alert-success">
+            <CircleCheck className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            {message}
+          </p>
+        ) : null}
+
+        <button
+          className="btn btn-primary btn-lg w-full"
+          type="submit"
+          disabled={isLoading}
+          aria-busy={isLoading}
+        >
+          {isLoading ? "Création en cours…" : "Créer mon compte"}
+        </button>
+      </form>
+
+      <p className="text-center text-sm text-muted-foreground">
+        Déjà inscrit ?{" "}
+        <Link
+          className="font-semibold text-primary underline underline-offset-4"
+          href="/auth/login"
+        >
+          Se connecter
+        </Link>
+      </p>
+    </AuthLayout>
   );
 }
